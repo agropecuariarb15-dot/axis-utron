@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Cpu, ExternalLink, Heart, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage } from '../lib/brain';
-import type { PhoneLink } from '../lib/phone';
+import { speakNative, type PhoneLink } from '../lib/phone';
 import { NOTES, type Notes } from '../lib/releaseNotes';
 import type { License } from '../lib/license';
 import type { Settings } from '../pages/UltronPage';
@@ -165,18 +165,44 @@ export function PhoneSettings(p: Props) {
                 {(Object.keys(LANGS) as Settings['lang'][]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
               </select>
             </label>
-            {p.linked && (
-              <label>
-                Voice engine
-                <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                  <option value="ultron">Ultron (deep, metallic)</option>
-                  <option value="browser">Phone voice (instant)</option>
-                  <option value="kokoro">Kokoro (your PC, about 3 s per sentence)</option>
-                </select>
-              </label>
+            <label>
+              Voice engine
+              <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
+                <option value="ultron">Ultron (deep, metallic)</option>
+                <option value="browser">Phone voice (clean)</option>
+                {p.linked && <option value="kokoro">Kokoro (your PC, about 3 s per sentence)</option>}
+              </select>
+            </label>
+            {s.engine === 'ultron' && (
+              <Pick
+                name="Ultron metallic resonance"
+                now={String(s.ultronFx ?? 1)}
+                from={[
+                  ['1', 'Ultron (Default)'],
+                  ['1.6', 'Heavy metal'],
+                  ['0.5', 'Subtle'],
+                ]}
+                onPick={(v) => update({ ultronFx: Number(v) })}
+              />
             )}
             {!p.linked ? (
-              <Pick name="Voice" now={male ? 'bm_george' : 'bf_emma'} from={[['bm_george', 'Male'], ['bf_emma', 'Female']]} onPick={(v) => update({ kokoroVoice: v })} />
+              <>
+                <Pick name="Voice" now={male ? 'bm_george' : 'bf_emma'} from={[['bm_george', 'Male'], ['bf_emma', 'Female']]} onPick={(v) => update({ kokoroVoice: v })} />
+                <button
+                  type="button"
+                  className="ph-start"
+                  onClick={() => {
+                    const es = s.lang.startsWith('es');
+                    const sample = es
+                      ? 'Soy Axis Utron. Todos los sistemas de tu Poco F8 Pro están bajo mi control.'
+                      : 'I am Axis Utron. All systems on your Android device are online.';
+                    const fx = s.engine === 'ultron' ? (s.ultronFx ?? 1) : 0;
+                    void speakNative(sample, s.lang, male, s.rate, fx).catch(() => undefined);
+                  }}
+                >
+                  {s.lang.startsWith('es') ? 'Probar voz de Ultron' : 'Test Ultron voice'}
+                </button>
+              </>
             ) : s.engine === 'browser' ? (
               <label>
                 Voice

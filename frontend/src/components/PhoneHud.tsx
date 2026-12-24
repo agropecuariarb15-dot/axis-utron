@@ -97,8 +97,8 @@ export function PhoneHud(p: {
 
       <header className="ph-top">
         <div className="ph-id">
-          <b>ULTRON</b>
-          <span className={p.linked ? 'on' : ''}>{p.linked ? 'Linked to your PC' : 'Android Agent · HyperOS'}</span>
+          <b>AXIS UTRON</b>
+          <span className={p.linked ? 'on' : ''}>{p.linked ? 'Linked to PC' : 'HyperOS Agent'}</span>
         </div>
         <button className="ph-ico" onClick={() => p.onSheet('system')} aria-label="Android System Agent & HyperOS 4.0">
           <Cpu size={22} />

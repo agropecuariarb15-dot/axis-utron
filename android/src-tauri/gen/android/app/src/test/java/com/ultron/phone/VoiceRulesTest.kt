@@ -34,4 +34,11 @@ class VoiceRulesTest {
         assertEquals(false, VoiceRules.isMale("English Female 1"))
         assertNull(VoiceRules.isMale("en-US-language"))
     }
+
+    @Test fun picksSpanishMaleVoiceForUltron() {
+        val es = listOf(v("es-us-x-esa-local", "spa", "USA"), v("es-us-x-esd-local", "spa", "USA"), v("es-es-x-eef-local", "spa", "ESP"))
+        assertEquals("es-us-x-esd-local", VoiceRules.pick(es, "spa", "USA", true)?.name)
+        assertEquals("es-es-x-eef-local", VoiceRules.pick(es, "spa", "ESP", true)?.name)
+        assertEquals("es-us-x-esa-local", VoiceRules.pick(es, "spa", "USA", false)?.name)
+    }
 }

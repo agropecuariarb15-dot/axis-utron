@@ -3,6 +3,9 @@ package com.ultron.phone
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,9 +31,14 @@ import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @InvokeArg
 class ListenArgs {
@@ -43,6 +51,8 @@ class SpeakArgs {
     var lang: String = "en-US"
     var male: Boolean = true
     var rate: Float = 1f
+    /** 0 = clean Android voice, 1.0 = signature deep metallic Ultron DSP, 1.6 = heavy Ultron metallic mask. */
+    var ultronFx: Float = 1f
 }
 
 @InvokeArg
@@ -52,38 +62,67 @@ class QrArgs {
 }
 
 /**
- * The phone's own ears and voice for the Ultron HUD (Android's WebView has no
- * Web Speech API). listen: one sentence via SpeechRecognizer. speak: Android
- * TextToSpeech, resolved when the sentence finishes. stop: cut both off.
- * qr: the text of a QR code in one camera picture (Android's web BarcodeDetector
- * needs a Google module many phones lack, and then silently finds nothing).
- * Nothing here talks to the network itself; Android's recognizer may.
+ * The phone's own ears and voice for Axis Utron (Android's WebView has no Web Speech API).
+ * - listen: one sentence via SpeechRecognizer.
+ * - speak: Android TextToSpeech with native Ultron metallic DSP (UltronVoiceFx: 118 Hz comb
+ *   filter + 21 ms layered chorus + 260 Hz sub-bass + 46 Hz ring modulation), or clean voice
+ *   when ultronFx == 0.
+ * - stop: cuts off both SpeechRecognizer, TTS synthesis, and active AudioTrack playback at once.
+ * - qr: decodes a QR code from a camera frame.
  */
 @TauriPlugin(
     permissions = [Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone")]
 )
 class VoicePlugin(private val activity: Activity) : Plugin(activity) {
     private var recognizer: SpeechRecognizer? = null
-    private var pending: Invoke? = null // the listen call still waiting for a sentence
-    private var disconnects = 0 // error 11s in a row, without a sentence in between
+    private var pending: Invoke? = null
+    private var disconnects = 0
     private var tts: TextToSpeech? = null
     private var ttsReady = false
-    private val chosen = ConcurrentHashMap<String, Voice>() // looked up once: a phone has hundreds of voices
-    private val broken = ConcurrentHashMap.newKeySet<String>() // voices that failed since the app opened
-    private val sentences = ConcurrentHashMap<String, Pair<SpeakArgs, Voice?>>() // what is being said, in which chosen voice
+    private val chosen = ConcurrentHashMap<String, Voice>()
+    private val broken = ConcurrentHashMap.newKeySet<String>()
+    private val sentences = ConcurrentHashMap<String, Pair<SpeakArgs, Voice?>>()
+    private val synthLatches = ConcurrentHashMap<String, Pair<CountDownLatch, BooleanArray>>()
     @Volatile private var using: Voice? = null
-    @Volatile private var onlineAgain = 0L // no internet: leave the online voices alone until then
+    @Volatile private var onlineAgain = 0L
     private val speaking = ConcurrentHashMap<String, Invoke>()
+    private val audioExec = Executors.newSingleThreadExecutor()
+    private val playGen = AtomicLong(0L)
+    @Volatile private var activeTrack: AudioTrack? = null
 
     override fun load(webView: WebView) {
         tts = TextToSpeech(activity) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(id: String) {}
-                override fun onDone(id: String) = finish(id)
+                override fun onDone(id: String) {
+                    val latch = synthLatches.remove(id)
+                    if (latch != null) {
+                        latch.second[0] = true
+                        latch.first.countDown()
+                    } else {
+                        finish(id)
+                    }
+                }
                 @Deprecated("Deprecated in Java")
-                override fun onError(id: String) = failed(id)
-                override fun onStop(id: String, interrupted: Boolean) = finish(id)
+                override fun onError(id: String) {
+                    val latch = synthLatches.remove(id)
+                    if (latch != null) {
+                        latch.second[0] = false
+                        latch.first.countDown()
+                    } else {
+                        failed(id)
+                    }
+                }
+                override fun onStop(id: String, interrupted: Boolean) {
+                    val latch = synthLatches.remove(id)
+                    if (latch != null) {
+                        latch.second[0] = false
+                        latch.first.countDown()
+                    } else {
+                        finish(id)
+                    }
+                }
             })
         }
     }
@@ -112,14 +151,13 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             }
             if (pending != null) {
                 recognizer?.cancel()
-                answer(pending, "") // a newer listen replaces it
+                answer(pending, "")
             }
             pending = invoke
             begin(invoke, args.lang)
         }
     }
 
-    /** Resolve a waiting listen once with what was heard ("" means listen again). */
     private fun answer(invoke: Invoke?, text: String) {
         if (invoke == null || pending !== invoke) return
         pending = null
@@ -135,25 +173,18 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.reject(if (error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED) "Your phone's speech service isn't answering. Tap the core to try again." else "Speech recognizer error $error")
     }
 
-    // One recognizer, reused. Destroying and re-binding it for every sentence makes some
-    // phones' recognition service drop the connection: error 11, ERROR_SERVER_DISCONNECTED.
     private fun begin(invoke: Invoke, lang: String) {
-        if (pending !== invoke) return // stopped or replaced while waiting to retry
+        if (pending !== invoke) return
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(activity).also { recognizer = it }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle) {
                 answer(invoke, results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: "")
             }
             override fun onError(error: Int) {
-                // A dropped recognizer may send more errors after its first: those are not about the new one.
                 if (pending !== invoke || recognizer !== r) return
                 when (error) {
-                    // silence, nothing matched, or cut off by stop: just listen again
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
                     SpeechRecognizer.ERROR_CLIENT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> answer(invoke, "")
-                    // The recognition service went away (seen on an Honor and a Pixel 11, also while
-                    // nobody speaks): start over with a fresh one, a few times, slower each time: a new
-                    // connection made while the old one still closes is dropped with it.
                     SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
                         recognizer?.destroy()
                         recognizer = null
@@ -179,20 +210,34 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-            // Android 13 and newer: words of ours it otherwise hears wrong ("orb mode" became "OB mode")
-            putStringArrayListExtra("android.speech.extra.BIASING_STRINGS", arrayListOf("Ultron", "orb mode", "humanoid mode", "Pilot"))
+            putStringArrayListExtra(
+                "android.speech.extra.BIASING_STRINGS",
+                arrayListOf("Ultron", "Axis Utron", "orb mode", "humanoid mode", "Pilot", "modo orbe", "modo humanoide", "modo piloto", "HyperOS"),
+            )
         })
     }
 
-    /** The voice you chose in Settings. Where the phone has none, its usual one, lowered or raised. */
-    private fun choose(t: TextToSpeech, want: Locale, male: Boolean) {
-        // Without that language Android silently keeps the last one: English read by a Hindi voice.
-        val locale = if (t.setLanguage(want) >= TextToSpeech.LANG_AVAILABLE) want else Locale.US.also { t.language = it }
-        val key = "$locale $male"
-        val voice = chosen[key] ?: find(t, locale, male)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
+    /** Picks the best voice for the locale and sex, applying deeper Ultron pitch when metallic FX is active. */
+    private fun choose(t: TextToSpeech, want: Locale, male: Boolean, ultronDeep: Boolean) {
+        val locale = if (t.setLanguage(want) >= TextToSpeech.LANG_AVAILABLE) {
+            want
+        } else if (want.language.equals("es", ignoreCase = true)) {
+            val esFallback = Locale("es", "US")
+            if (t.setLanguage(esFallback) >= TextToSpeech.LANG_AVAILABLE) esFallback else Locale.US.also { t.language = it }
+        } else {
+            Locale.US.also { t.language = it }
+        }
+        val wantMale = if (ultronDeep) true else male
+        val key = "$locale $wantMale"
+        val voice = chosen[key] ?: find(t, locale, wantMale)?.also { if (!it.isNetworkConnectionRequired) chosen[key] = it }
         using = voice?.takeIf { t.setVoice(it) == TextToSpeech.SUCCESS }
-        val sex = if (using != null) male else runCatching { t.voice?.name }.getOrNull()?.let { VoiceRules.isMale(it) }
-        t.setPitch(if (sex == male) 1f else if (male) 0.75f else 1.2f)
+        val sex = if (using != null) wantMale else runCatching { t.voice?.name }.getOrNull()?.let { VoiceRules.isMale(it) }
+        val pitch = if (ultronDeep) {
+            if (sex == true) 0.78f else 0.64f
+        } else {
+            if (sex == male) 1f else if (male) 0.75f else 1.2f
+        }
+        t.setPitch(pitch)
     }
 
     private fun find(t: TextToSpeech, locale: Locale, male: Boolean): Voice? {
@@ -205,26 +250,128 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         return all.firstOrNull { it.name == best?.name }
     }
 
-    /** One sentence. A voice that turns out not to work is left out from then on, and the sentence said again. */
-    private fun say(id: String, args: SpeakArgs) {
-        val t = tts ?: return
+    private fun sayClean(id: String, args: SpeakArgs, ultronDeepFallback: Boolean = false) {
+        val t = tts ?: return finish(id)
         synchronized(speaking) {
-            choose(t, Locale.forLanguageTag(args.lang), args.male)
-            t.setSpeechRate(args.rate.coerceIn(0.5f, 2f))
+            choose(t, Locale.forLanguageTag(args.lang), args.male, ultronDeep = ultronDeepFallback)
+            val rate = if (ultronDeepFallback) (args.rate * 0.94f).coerceIn(0.55f, 1.8f) else args.rate.coerceIn(0.5f, 2f)
+            t.setSpeechRate(rate)
             sentences[id] = args to using
             if (t.speak(args.text, TextToSpeech.QUEUE_ADD, null, id) != TextToSpeech.SUCCESS) failed(id)
         }
     }
 
+    /**
+     * Synthesizes the sentence via Android TTS into a temporary WAV, applies the authentic
+     * Ultron metallic DSP (UltronVoiceFx), and plays via AudioTrack. Falls back cleanly to
+     * deep-pitched direct TTS if synthesis fails on a device-specific TTS engine.
+     */
+    private fun sayUltron(id: String, args: SpeakArgs, gen: Long) {
+        val t = tts ?: return finish(id)
+        val wavFile = File(activity.cacheDir, "ultron_tts_$id.wav")
+        try {
+            if (playGen.get() != gen) return finish(id)
+            val latch = CountDownLatch(1)
+            val okFlag = booleanArrayOf(false)
+            synthLatches[id] = latch to okFlag
+
+            val started = synchronized(speaking) {
+                choose(t, Locale.forLanguageTag(args.lang), male = true, ultronDeep = true)
+                t.setSpeechRate((args.rate * 0.94f).coerceIn(0.55f, 1.8f))
+                t.synthesizeToFile(args.text, Bundle(), wavFile, id) == TextToSpeech.SUCCESS
+            }
+            if (!started) {
+                synthLatches.remove(id)
+                sayClean(id, args, ultronDeepFallback = true)
+                return
+            }
+
+            val completed = latch.await(15, TimeUnit.SECONDS) && okFlag[0]
+            synthLatches.remove(id)
+            if (playGen.get() != gen) return finish(id)
+
+            if (!completed || !wavFile.exists() || wavFile.length() < 44L) {
+                sayClean(id, args, ultronDeepFallback = true)
+                return
+            }
+
+            val processed = UltronVoiceFx.processWav(wavFile.readBytes(), args.ultronFx)
+            if (processed == null || processed.samples.isEmpty()) {
+                sayClean(id, args, ultronDeepFallback = true)
+                return
+            }
+
+            playPcm(processed, gen)
+            finish(id)
+        } catch (_: Throwable) {
+            if (playGen.get() == gen) sayClean(id, args, ultronDeepFallback = true) else finish(id)
+        } finally {
+            runCatching { wavFile.delete() }
+        }
+    }
+
+    private fun playPcm(audio: UltronVoiceFx.PcmAudio, gen: Long) {
+        if (playGen.get() != gen) return
+        val minBuf = AudioTrack.getMinBufferSize(
+            audio.sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        ).coerceAtLeast(4096)
+        val totalBytes = audio.samples.size * 2
+        val bufBytes = maxOf(minBuf, minOf(totalBytes, 32_768))
+
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(audio.sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+            )
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setBufferSizeInBytes(bufBytes)
+            .build()
+
+        activeTrack = track
+        try {
+            track.play()
+            var offset = 0
+            val chunk = 2048
+            while (offset < audio.samples.size && playGen.get() == gen) {
+                val count = minOf(chunk, audio.samples.size - offset)
+                val written = track.write(audio.samples, offset, count, AudioTrack.WRITE_BLOCKING)
+                if (written <= 0) break
+                offset += written
+            }
+            if (playGen.get() == gen) {
+                // Brief tail drain so the last syllable isn't clipped before releasing AudioTrack.
+                val drainMs = ((bufBytes.toDouble() / (audio.sampleRate * 2.0)) * 1000.0).toLong().coerceIn(40L, 280L)
+                Thread.sleep(drainMs)
+            }
+        } catch (_: Throwable) {
+            // interrupted by stop()
+        } finally {
+            if (activeTrack === track) activeTrack = null
+            runCatching { track.stop() }
+            runCatching { track.release() }
+        }
+    }
+
     private fun failed(id: String) {
         val (args, voice) = sentences.remove(id) ?: return finish(id)
-        if (voice == null || !speaking.containsKey(id)) return finish(id) // the usual voice failed too, or you stopped it
+        if (voice == null || !speaking.containsKey(id)) return finish(id)
         if (voice.isNetworkConnectionRequired) onlineAgain = System.currentTimeMillis() + 60_000
         else {
             broken.add(voice.name)
             chosen.values.removeAll { it.name == voice.name }
         }
-        say(id, args)
+        sayClean(id, args)
     }
 
     private fun finish(id: String) {
@@ -245,14 +392,28 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         }
         val id = UUID.randomUUID().toString()
         speaking[id] = invoke
-        say(id, args)
+        if (args.ultronFx > 0.05f) {
+            val gen = playGen.get()
+            audioExec.execute { sayUltron(id, args, gen) }
+        } else {
+            sayClean(id, args)
+        }
     }
 
     @Command
     fun stop(invoke: Invoke) {
+        playGen.incrementAndGet()
+        activeTrack?.let { tr ->
+            runCatching { tr.pause(); tr.flush(); tr.stop() }
+        }
+        synthLatches.values.forEach { (latch, flag) ->
+            flag[0] = false
+            latch.countDown()
+        }
+        synthLatches.clear()
         activity.runOnUiThread {
             recognizer?.cancel()
-            answer(pending, "") // the page stops waiting too
+            answer(pending, "")
         }
         tts?.stop()
         speaking.values.forEach { it.resolve() }
@@ -272,12 +433,16 @@ class VoicePlugin(private val activity: Activity) : Plugin(activity) {
         out.put("text", try {
             QRCodeReader().decode(BinaryBitmap(HybridBinarizer(picture))).text
         } catch (_: ReaderException) {
-            "" // no code in this picture
+            ""
         })
         invoke.resolve(out)
     }
 
+    @Deprecated("Deprecated in Tauri")
     override fun onDestroy() {
+        playGen.incrementAndGet()
+        activeTrack?.let { runCatching { it.stop(); it.release() } }
+        audioExec.shutdownNow()
         recognizer?.destroy()
         tts?.shutdown()
         super.onDestroy()

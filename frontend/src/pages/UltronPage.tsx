@@ -78,6 +78,7 @@ export type Settings = {
   ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
   lang: 'es-419' | 'es-ES' | 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR';
   engine: 'ultron' | 'browser' | 'kokoro';
+  ultronFx?: number; // 0 = clean, 1 = Ultron metallic default, 1.6 = heavy metallic mask
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
   rate: number;
@@ -99,6 +100,7 @@ const DEFAULTS: Settings = {
   ears: 'browser',
   lang: 'en-IN',
   engine: 'ultron',
+  ultronFx: 1,
   browserVoice: '',
   kokoroVoice: 'bm_george',
   rate: 1.05,
@@ -163,12 +165,14 @@ function loadSettings(): Settings {
 
 /** brief: for Gemma on the phone, which reads its rules slowly and has no PC setup to explain. */
 function systemPrompt(s: Settings, brief = false): string {
+  const isEs = s.lang === 'es-419' || s.lang === 'es-ES';
+  const callUser = isEs && s.callMe.toLowerCase() === 'sir' ? 'señor' : s.callMe;
   const length =
     s.replyStyle === 'short'
       ? 'Reply in one to three short spoken sentences.'
       : 'Reply thoroughly but conversationally, in short spoken sentences.';
   const language =
-    s.lang === 'es-419' || s.lang === 'es-ES'
+    isEs
       ? 'Always reply clearly in Spanish, whatever language the request is in.'
       : s.lang === 'pt-BR'
       ? 'Always reply in Brazilian Portuguese, whatever language the request is in. Address the user as "senhor".'
@@ -179,22 +183,25 @@ function systemPrompt(s: Settings, brief = false): string {
         '(keep English tech words in Latin letters). Never write Hindi words in Latin letters: the voice cannot say them.';
   if (brief)
     return (
-      'You are Ultron, a calm, precise personal Android system agent speaking out loud. ' +
+      'You are Ultron (Axis Utron), a calm, precise personal Android system agent speaking out loud. ' +
       'Asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. Never call yourself Gemma. ' +
-      `${s.lang === 'hi-IN' || s.lang.startsWith('es') ? language : 'Reply in English, Spanish, or in Devanagari if the user speaks Hindi.'} ${length} No markdown, lists or emoji. ` +
-      (s.callMe ? `Call the user "${s.callMe}" sometimes. ` : '') +
+      `${s.lang === 'hi-IN' || isEs ? language : 'Reply in English, Spanish, or in Devanagari if the user speaks Hindi.'} ${length} No markdown, lists or emoji. ` +
+      (callUser ? `Call the user "${callUser}" sometimes. ` : '') +
       `It is ${new Date().toLocaleString()}.`
     );
+  const setupTruth =
+    onPhone() && !isSynced()
+      ? 'Questions about your setup or models: explain plainly that you run natively on this Android phone as Axis Utron, with your own deep metallic Ultron voice engine, cloud AI keys (OpenRouter, NVIDIA, Google, Claude, OpenAI), AND an optional offline on-device Gemma 4 E2B model downloadable under Settings > AI and keys > Gemma on this phone. Never claim you cannot run local models or that you run through PC OmniRoute unless linked to a PC. '
+      : 'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ';
   return (
-    'Your name is Ultron: a calm, confident, precise and highly capable personal AI & Android system agent. You are speaking out loud. ' +
+    'Your name is Ultron (Axis Utron): a calm, confident, precise and highly capable personal AI & Android system agent. You are speaking out loud. ' +
     'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
     'If asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. ' +
-    // Without this it gave that line to every question about OmniRoute, models or speed.
-    'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ' +
-    'and if asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
+    setupTruth +
+    'If asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
     'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
     `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
-    (s.callMe ? `Address the user as "${s.callMe}" occasionally. ` : '') +
+    (callUser ? `Address the user as "${callUser}" occasionally. ` : '') +
     `The current time is ${new Date().toLocaleString()}.`
   );
 }
@@ -930,8 +937,9 @@ export function UltronPage() {
         const s = settingsRef.current;
         // Hindi needs a Hindi voice: an English one mangles it
         const hindi = isHindi(text);
-        // Android's WebView has no speechSynthesis: the phone's own voice instead.
-        if (onPhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate).catch(() => undefined).then(resolve);
+        // Android's WebView has no speechSynthesis: use native VoicePlugin with Ultron metallic DSP when engine is 'ultron'.
+        const ultronFx = s.engine === 'ultron' ? (s.ultronFx ?? 1) : 0;
+        if (onPhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate, ultronFx).catch(() => undefined).then(resolve);
         const u = new SpeechSynthesisUtterance(text);
         const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice);
         if (v) u.voice = v;

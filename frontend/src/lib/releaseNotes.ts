@@ -6,6 +6,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.2.1',
+    items: [
+      ['Authentic Ultron metallic voice on Android', 'Ported OpenUltron’s deep metallic DSP engine (118 Hz comb mask resonance, 21 ms voice layering, 260 Hz sub-bass, and 46 Hz ring modulation) directly to Android offline, with Spanish male voice selection and a Test Ultron voice button in Settings.'],
+      ['Accurate Android local model awareness', 'Fixed the standalone Android prompt so Ultron knows it runs natively on your phone with optional offline Gemma 4 E2B (Settings, AI and keys) rather than PC OmniRoute.'],
+      ['Axis Utron branding', 'Refined the single-line HyperOS Agent header and Axis Utron app identity.'],
+    ],
+  },
+  {
     version: '1.2.0',
     items: [
       ['Personal Android System Agent (HyperOS 4.0)', 'Live Poco F8 Pro / Xiaomi HyperOS 4.0 telemetry, direct brightness, DND, ringer, screenshot, lock, Control Center tile, and persistent background service.'],
