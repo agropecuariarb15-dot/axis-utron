@@ -27,7 +27,9 @@ import { fly, pilotState } from '../lib/pilot';
 import { facts, HANDS_NOTE, memoryCommand, memoryNote } from '../lib/skills';
 import { PhoneVision } from '../components/PhoneVision';
 import { PhoneSystemPanel } from '../components/PhoneSystemPanel';
+import { AXIS_APPROVED_KEY, AxisApprovalWizard } from '../components/AxisApprovalWizard';
 import { getTelemetry, systemContextNote } from '../lib/systemAgent';
+import { resolveVoiceProfile, type AiVoiceProfileId } from '../lib/voiceLibrary';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 
@@ -79,6 +81,9 @@ export type Settings = {
   lang: 'es-419' | 'es-ES' | 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR';
   engine: 'ultron' | 'browser' | 'kokoro';
   ultronFx?: number; // 0 = clean, 1 = Ultron metallic default, 1.6 = heavy metallic mask
+  voiceProfile?: AiVoiceProfileId; // Modern AI Voice Library preset
+  nativeVoice?: string; // Optional explicit Android/Google HD device voice name
+  cloudTts?: boolean; // Optional OpenAI 24kHz PCM neural voice streaming when OpenAI key exists
   browserVoice: string; // '' = best British voice available
   kokoroVoice: string;
   rate: number;
@@ -101,6 +106,9 @@ const DEFAULTS: Settings = {
   lang: 'en-IN',
   engine: 'ultron',
   ultronFx: 1,
+  voiceProfile: 'ultron_neural',
+  nativeVoice: '',
+  cloudTts: false,
   browserVoice: '',
   kokoroVoice: 'bm_george',
   rate: 1.05,
@@ -298,13 +306,17 @@ export function UltronPage() {
     onPhone() || localStorage.getItem('ultron.toured') ? null : 0,
   );
   const tourRef = useRef(tour);
+  // Phone, first run: Axis HyperOS 4.0 approval wizard opens first, then brain setup if needed.
+  const [showApprovals, setShowApprovals] = useState<boolean>(() =>
+    onPhone() && !localStorage.getItem(AXIS_APPROVED_KEY),
+  );
   // Phone, first run: choose what answers. Asked again only when nothing can.
   const [setup, setSetup] = useState<SetupStep | null>(() =>
     onPhone() && !localStorage.getItem('ultron.setup') && !loadLink().address && !cloudNames(loadLink()).length ? 'start' : null,
   );
   const [local, setLocal] = useState(false); // Gemma, on this phone, is answering
   const closeSetup = () => (localStorage.setItem('ultron.setup', '1'), setSetup(null));
-  // A thank-you note each time Ultron starts (a new window); one click closes it.
+  // A thank-you note each time Ultron starts (a new window); never shown on Android Axis Pro.
   const [support, setSupport] = useState(() => !onPhone() && !sessionStorage.getItem('ultron.support'));
   const closeSupport = () => (sessionStorage.setItem('ultron.support', '1'), setSupport(false));
   const [month, setMonth] = useState({ done: 0, days: 0 });
@@ -324,12 +336,21 @@ export function UltronPage() {
   const [vision, setVision] = useState(false);
   // Pilot mode: Ultron drives the PC; the server owns it, so this only mirrors and switches it.
   const [pilot, setPilot] = useState('');
-  // On a phone, Pilot works in other apps (lib/pilot.ts). It asks for support at every switch-on.
+  // On a phone, Axis Pilot works across apps (lib/pilot.ts) — unlocked natively with 1-tap activation.
   const [flying, setFlying] = useState(false);
   const flyingRef = useRef(flying);
   flyingRef.current = flying;
   const [pilotCard, setPilotCard] = useState<'old' | 'off' | 'ready' | null>(null);
-  const tapPilot = () => (flyingRef.current ? setFlying(false) : void pilotState().then(setPilotCard));
+  const tapPilot = () => {
+    if (flyingRef.current) {
+      setFlying(false);
+      return;
+    }
+    void pilotState().then((st) => {
+      if (st === 'ready') setFlying(true);
+      else setPilotCard(st);
+    });
+  };
   const togglePilot = () =>
     fetch(`${hub()}/v1/ultron/pilot?on=${!pilot}`, { method: 'POST', headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
@@ -346,7 +367,7 @@ export function UltronPage() {
   const [scan, setScan] = useState(false); // reading the PC's link code
   const [sheet, setSheet] = useState<Sheet | null>(null);
   // Phone: something covers the whole screen, so the orb or humanoid behind it stops drawing (GPU, battery).
-  const covered = onPhone() && (vision || scan || showSettings || !!setup);
+  const covered = onPhone() && (vision || scan || showSettings || !!setup || showApprovals);
   const coveredRef = useRef(covered);
   coveredRef.current = covered;
   const visionRef = useRef(false);
@@ -389,8 +410,9 @@ export function UltronPage() {
   const [link, setLinkState] = useState<'pc' | 'synced' | 'standalone'>(onPhone() ? 'standalone' : 'pc');
   const [phoneLink, setPhoneLink] = useState<PhoneLink>(loadLink);
   const [pairing, setPairing] = useState<{ key: string; address: string | null } | null>(null);
-  // Sponsorware: a supporter key opens new features a few weeks before everyone gets them.
+  // Axis Pro: all Pro & Pilot capabilities are unlocked natively on Axis Utron.
   const [supporter, setSupporter] = useSupporter();
+  const effectiveSupporter = onPhone() ? (supporter ?? { who: 'Axis Pro', exp: '2099-12-31' }) : supporter;
   const [supKey, setSupKey] = useState('');
   const [supError, setSupError] = useState('');
   const addKey = async (key: string): Promise<boolean> => {
@@ -937,9 +959,19 @@ export function UltronPage() {
         const s = settingsRef.current;
         // Hindi needs a Hindi voice: an English one mangles it
         const hindi = isHindi(text);
-        // Android's WebView has no speechSynthesis: use native VoicePlugin with Ultron metallic DSP when engine is 'ultron'.
-        const ultronFx = s.engine === 'ultron' ? (s.ultronFx ?? 1) : 0;
-        if (onPhone()) return void speakNative(text, hindi ? 'hi-IN' : s.lang, isMaleVoice(s.kokoroVoice), s.rate, ultronFx).catch(() => undefined).then(resolve);
+        if (onPhone()) {
+          const prof = resolveVoiceProfile(s.voiceProfile, s.engine, s.ultronFx, isMaleVoice(s.kokoroVoice));
+          const lk = loadLink();
+          return void speakNative(text, hindi ? 'hi-IN' : s.lang, prof.male, s.rate * prof.rateScale, prof.ultronFx, {
+            dspMode: prof.dspMode,
+            voiceName: s.nativeVoice || '',
+            pitch: prof.pitch,
+            openAiKey: s.cloudTts && lk.openai ? lk.openai : '',
+            openAiVoice: s.cloudTts && lk.openai ? prof.openAiVoice : '',
+          })
+            .catch(() => undefined)
+            .then(resolve);
+        }
         const u = new SpeechSynthesisUtterance(text);
         const v = hindi ? speechSynthesis.getVoices().find((x) => x.lang === 'hi-IN') : pickBrowserVoice(s.browserVoice);
         if (v) u.voice = v;
@@ -988,7 +1020,7 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
-      if (onPhone() && /^\W*(?:(?:start |open |turn on |activa(?:r)? |inicia(?:r)? )?(?:pilot|piloto)(?: mode)?(?: on)?|(?:activa(?:r)? |inicia(?:r)? )?modo piloto)\W*$/i.test(text)) {
+      if (onPhone() && /^\W*(?:(?:start |open |turn on |activa(?:r)? |inicia(?:r)? )?(?:axis ?pilot|axis|pilot|piloto)(?: mode)?(?: on)?|(?:activa(?:r)? |inicia(?:r)? )?modo (?:axis|piloto))\W*$/i.test(text)) {
         if (!flyingRef.current) tapPilot();
         abortRef.current = null;
         return go('idle');
@@ -1468,7 +1500,7 @@ export function UltronPage() {
     window.addEventListener('offline', warm);
     return () => window.removeEventListener('offline', warm);
   }, [link, setup]);
-  const quiet = phase === 'idle' && !flying && !(pilotCard || support || vision || sheet || showSettings || scan || setup);
+  const quiet = phase === 'idle' && !flying && !(pilotCard || support || vision || sheet || showSettings || scan || setup || showApprovals);
   const [news, setNews] = useState<Notes | null>(null); // once after an update
   const updates = useUpdate(quiet && !news);
   useEffect(() => {
@@ -1477,8 +1509,8 @@ export function UltronPage() {
   const showNews = !!news && quiet && !updates.open;
   const closeNews = () => (notesSeen(updates.mine), setNews(null));
   const goSettings = (page: SettingsPage | null) => (page ? setSettingsPage(page) : setShowSettings(false));
-  useBack(onPhone() && (updates.open || showNews || !!pilotCard || support || vision || !!sheet || showSettings || scan || !!setup), () =>
-    updates.open ? updates.close() : showNews ? closeNews() : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
+  useBack(onPhone() && (updates.open || showNews || showApprovals || !!pilotCard || support || vision || !!sheet || showSettings || scan || !!setup), () =>
+    updates.open ? updates.close() : showNews ? closeNews() : showApprovals ? setShowApprovals(false) : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
   );
 
   useEffect(() => {
@@ -1773,8 +1805,9 @@ export function UltronPage() {
           onPilotCard={(next) => {
             setPilotCard(null);
             if (next === 'start') setFlying(true);
-            if (next === 'coffee') setSupport(true);
+            if (next === 'approvals') setShowApprovals(true);
           }}
+          onApprovals={() => setShowApprovals(true)}
           draft={draft}
           sheet={sheet}
           onSheet={setSheet}
@@ -1787,7 +1820,7 @@ export function UltronPage() {
           onDraft={setDraft}
           onAsk={ask}
           orb={<canvas key={`${settings.orb}${orbRun}`} ref={canvasRef} className="jv-canvas" />}
-          system={<PhoneSystemPanel lang={settings.lang} />}
+          system={<PhoneSystemPanel lang={settings.lang} onApprovals={() => (setSheet(null), setShowApprovals(true))} />}
           activity={
             stats?.actions?.length ? (
               <ol className="jv-feed">
@@ -2206,7 +2239,14 @@ export function UltronPage() {
           </section>
         </div>
       )}
-      {setup && <PhoneSetup step={setup} onStep={setSetup} link={phoneLink} onSave={savePhoneLink} onScan={() => (setVision(false), setScan(true))} onClose={closeSetup} />}
+      {showApprovals && onPhone() && (
+        <AxisApprovalWizard
+          lang={settings.lang}
+          onComplete={() => setShowApprovals(false)}
+          onClose={() => setShowApprovals(false)}
+        />
+      )}
+      {!showApprovals && setup && <PhoneSetup step={setup} onStep={setSetup} link={phoneLink} onSave={savePhoneLink} onScan={() => (setVision(false), setScan(true))} onClose={closeSetup} />}
       {scan && (
         <PhoneScan
           onExit={() => setScan(false)}
@@ -2236,9 +2276,10 @@ export function UltronPage() {
           onForget={() => (forgetPcKeys(), savePhoneLink({ ...phoneLink, address: '', key: '', standalone: true, paid: '' }))}
           adhd={adhd}
           onAdhd={toggleAdhd}
-          supporter={supporter}
+          supporter={effectiveSupporter}
           onKey={addKey}
-          onSupport={() => (setShowSettings(false), setSupport(true))}
+          onSupport={() => (setShowSettings(false), setShowApprovals(true))}
+          onApprovals={() => (setShowSettings(false), setShowApprovals(true))}
           updates={updates}
         />
       )}

@@ -1,9 +1,9 @@
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import '@fontsource-variable/geist';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUp, Camera, Cpu, Crosshair, MessageSquareText, Mic, Orbit, PersonStanding, Settings2, Square, X } from 'lucide-react';
-import { openKeyPage } from '../lib/brain';
+import { ArrowUp, Camera, Cpu, Crosshair, MessageSquareText, Mic, Orbit, PersonStanding, Settings2, ShieldCheck, Square, X } from 'lucide-react';
 import { allowPilot } from '../lib/pilot';
+import { openHyperOsSetting } from '../lib/systemAgent';
 
 /**
  * The phone's face: one living core, one line of large text, one glass dock in thumb
@@ -14,7 +14,7 @@ type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Line = { role: 'user' | 'ultron' | 'system'; text: string };
 export type Sheet = 'chat' | 'system' | 'activity' | 'pc';
 
-const IDEAS = ['System status', 'Estado del sistema', 'Plan my day'];
+const IDEAS = ['Estado del sistema', 'System status', 'Plan my day'];
 
 /** Android's back button closes the top layer (settings, sheet, camera) before leaving the app. */
 export function useBack(open: boolean, closeTop: () => void) {
@@ -44,9 +44,10 @@ export function PhoneHud(p: {
   update: boolean; // a new version is out: a dot on Settings
   vision: boolean;
   pilot: boolean;
-  pilotCard: 'old' | 'off' | 'ready' | null; // the pop-up at every switch-on
+  pilotCard: 'old' | 'off' | 'ready' | null;
   onPilot: () => void;
-  onPilotCard: (next: 'close' | 'start' | 'coffee') => void;
+  onPilotCard: (next: 'close' | 'start' | 'approvals') => void;
+  onApprovals?: () => void;
   draft: string;
   orb: ReactNode;
   system?: ReactNode;
@@ -77,7 +78,7 @@ export function PhoneHud(p: {
   const waiting = phase === 'thinking' && !(last?.role === 'ultron' && last.text);
   const head = p.heard || (waiting ? asked : talked && reply ? reply : p.vision ? '' : greeting(p.callMe));
   const size = head.length < 70 ? 'l' : head.length < 190 ? 'm' : 's';
-  const state = { idle: 'Tap the core to talk', listening: 'Listening', thinking: p.local ? 'Thinking on this phone. The first answer takes the longest.' : 'Thinking', speaking: 'Speaking' }[phase];
+  const state = { idle: p.pilot ? 'Axis Pilot activo · Toca para hablar' : 'Tap the core to talk', listening: 'Listening', thinking: p.local ? 'Thinking on this phone. The first answer takes the longest.' : 'Thinking', speaking: 'Speaking' }[phase];
   const busy = phase === 'thinking' || phase === 'speaking';
   const typed = !!p.draft.trim();
   const note = last?.role === 'system' ? last.text : p.waking ? 'The humanoid is loading. It needs the internet for that.' : '';
@@ -98,19 +99,19 @@ export function PhoneHud(p: {
       <header className="ph-top">
         <div className="ph-id">
           <b>AXIS UTRON</b>
-          <span className={p.linked ? 'on' : ''}>{p.linked ? 'Linked to PC' : 'HyperOS Agent'}</span>
+          <span className={p.linked || p.pilot ? 'on' : ''}>{p.pilot ? 'Axis Pilot ON' : p.linked ? 'Axis Pro · PC' : 'Axis Pro · HyperOS'}</span>
         </div>
         <button className="ph-ico" onClick={() => p.onSheet('system')} aria-label="Android System Agent & HyperOS 4.0">
-          <Cpu size={22} />
+          <Cpu size={21} />
         </button>
         <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Show the humanoid' : 'Show the orb'}>
-          {p.look === 'orb' ? <PersonStanding size={22} /> : <Orbit size={22} />}
+          {p.look === 'orb' ? <PersonStanding size={21} /> : <Orbit size={21} />}
         </button>
         <button className="ph-ico" onClick={() => p.onSheet('chat')} aria-label="Chat and activity">
-          <MessageSquareText size={22} />
+          <MessageSquareText size={21} />
         </button>
         <button className={`ph-ico ${p.update ? 'ph-dot' : ''}`} onClick={p.onSettings} aria-label={p.update ? 'Settings, an update is ready' : 'Settings'}>
-          <Settings2 size={22} />
+          <Settings2 size={21} />
         </button>
       </header>
 
@@ -132,9 +133,10 @@ export function PhoneHud(p: {
 
       {!talked && !p.vision && (
         <div className="ph-ideas">
-          <button onClick={() => p.onSheet('system')}><Cpu size={16} aria-hidden /> HyperOS 4.0 System Agent</button>
-          <button onClick={p.onPilot}><Crosshair size={16} aria-hidden /> Pilot: I use your phone for you</button>
-          <button onClick={p.onVision}><Camera size={16} aria-hidden /> Ask about what you see</button>
+          {p.onApprovals && <button onClick={p.onApprovals}><ShieldCheck size={16} aria-hidden /> Permisos HyperOS 4.0</button>}
+          <button onClick={() => p.onSheet('system')}><Cpu size={16} aria-hidden /> Panel HyperOS</button>
+          <button onClick={p.onPilot}><Crosshair size={16} aria-hidden /> Axis Pilot</button>
+          <button onClick={p.onVision}><Camera size={16} aria-hidden /> Visión IA</button>
           {IDEAS.map((i) => <button key={i} onClick={() => p.onAsk(i)}>{i}</button>)}
         </div>
       )}
@@ -143,11 +145,11 @@ export function PhoneHud(p: {
         <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Close the camera' : 'Open the camera'}>
           <Camera size={22} />
         </button>
-        <button type="button" className={`ph-ico ${p.pilot ? 'on' : ''}`} onClick={p.onPilot} aria-pressed={p.pilot} aria-label={p.pilot ? 'Switch Pilot off' : 'Switch Pilot on'}>
+        <button type="button" className={`ph-ico ${p.pilot ? 'on' : ''}`} onClick={p.onPilot} aria-pressed={p.pilot} aria-label={p.pilot ? 'Switch Axis Pilot off' : 'Switch Axis Pilot on'}>
           <Crosshair size={22} />
         </button>
-        <label className="sr-only" htmlFor="ph-input">Message Ultron</label>
-        <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.pilot ? 'What should I do?' : p.vision ? 'Ask about this' : 'Ask Ultron'} autoComplete="off" enterKeyHint="send" />
+        <label className="sr-only" htmlFor="ph-input">Message Axis Utron</label>
+        <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.pilot ? 'Axis Pilot: ¿qué hago por ti?' : p.vision ? 'Ask about this' : 'Ask Axis Utron'} autoComplete="off" enterKeyHint="send" />
         {typed ? (
           <button type="submit" className="ph-go" aria-label="Send"><ArrowUp size={24} /></button>
         ) : (
@@ -176,7 +178,7 @@ export function PhoneHud(p: {
                 (log.length ? (
                   log.map((l, i) => <p key={i} className={`ph-msg ph-${l.role}`}>{l.text || '···'}</p>)
                 ) : (
-                  <p className="ph-empty">Your chats with Ultron show up here.</p>
+                  <p className="ph-empty">Your chats with Axis Utron show up here.</p>
                 ))}
               {p.sheet === 'activity' && p.activity}
               {p.sheet === 'pc' && p.pc}
@@ -187,28 +189,27 @@ export function PhoneHud(p: {
 
       {p.pilotCard && (
         <div className="ph-scrim" onClick={() => p.onPilotCard('close')}>
-          <section className="ph-sheet ph-pilot" role="dialog" aria-label="Pilot" onClick={(e) => e.stopPropagation()}>
+          <section className="ph-sheet ph-pilot" role="dialog" aria-label="Axis Pilot" onClick={(e) => e.stopPropagation()}>
             <header>
-              <h2>Pilot is a premium feature. You get it free.</h2>
+              <h2>Axis Pilot · Control HyperOS 4.0</h2>
               <button className="ph-ico" onClick={() => p.onPilotCard('close')} aria-label="Close"><X size={22} /></button>
             </header>
-            <p>One person builds this. If it helps you, please give something back: a star costs nothing, a chai is ₹50, a coffee ₹200.</p>
-            <div className="ph-give">
-              <button onClick={() => void openKeyPage('star')}>⭐ Give a star</button>
-              <button onClick={() => p.onPilotCard('coffee')}>☕ Chai or coffee</button>
-            </div>
             {p.pilotCard === 'old' ? (
-              <p>Pilot needs Android 11 or newer.</p>
+              <p>Axis Pilot necesita Android 11 o superior.</p>
             ) : p.pilotCard === 'off' ? (
               <>
-                <p>First, allow it once: in Android’s Accessibility settings, open <b>Ultron Pilot</b> and switch it on. Then tap Pilot here again.</p>
-                <p className="ph-fine">Is it greyed out? Open Ultron’s App info in Android settings, tap the three dots, then “Allow restricted settings”.</p>
-                <button className="ph-start" onClick={() => (p.onPilotCard('close'), void allowPilot())}>Open Android settings</button>
+                <p><b>Axis Pro &amp; Pilot</b> están completamente liberados. Solo falta activar el servicio de Accesibilidad <b>Ultron Pilot</b> una vez en tu teléfono:</p>
+                <p className="ph-fine">En HyperOS 4.0 (Poco F8 Pro): si el interruptor sale gris, toca primero “1. Ajustes restringidos” → menú ⋮ arriba a la derecha → “Permitir ajustes restringidos”.</p>
+                <div className="ph-give">
+                  <button onClick={() => void openHyperOsSetting('app_info')}>1. Ajustes restringidos</button>
+                  <button onClick={() => p.onPilotCard('approvals')}>Centro de permisos</button>
+                </div>
+                <button className="ph-start" onClick={() => (p.onPilotCard('close'), void allowPilot())}>2. Activar Axis Pilot (Accesibilidad)</button>
               </>
             ) : (
               <>
-                <p className="ph-fine">Pilot sends the words on your screen to the AI you chose. It asks before it sends, buys or deletes, never types passwords, and stays out of banking apps. Stop it with STOP.</p>
-                <button className="ph-start" onClick={() => p.onPilotCard('start')}>Start Pilot</button>
+                <p className="ph-fine">Axis Pilot lee tu pantalla y ejecuta acciones seguras en tus apps. Nunca escribe contraseñas ni entra a apps bancarias. Toca STOP para detenerlo.</p>
+                <button className="ph-start" onClick={() => p.onPilotCard('start')}>Activar Axis Pilot</button>
               </>
             )}
           </section>
@@ -237,13 +238,13 @@ const CSS = `
 .jv-thinking .ph-aura::before,.jv-thinking .ph-aura::after{animation-duration:2.4s}
 @keyframes ph-drift{from{transform:translate3d(-7%,4%,0) scale(1)}to{transform:translate3d(9%,-7%,0) scale(1.12)}}
 .jv-look-humanoid .ph-aura{opacity:.35}
-.ph-top{display:flex;align-items:center;gap:8px;padding:8px 12px 8px 22px}
+.ph-top{display:flex;align-items:center;gap:4px;padding:8px 10px 8px 18px}
 .ph-id{flex:1;min-width:0}
-.ph-id b{display:block;font-weight:500;font-size:15px;letter-spacing:.26em}
-.ph-id span{display:flex;align-items:center;gap:7px;margin-top:3px;font-size:13px;color:var(--muted)}
-.ph-id span::before{content:"";width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted)}
+.ph-id b{display:block;font-weight:600;font-size:14px;letter-spacing:.16em;white-space:nowrap}
+.ph-id span{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:var(--muted);white-space:nowrap}
+.ph-id span::before{content:"";width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
 .ph-id span.on::before{border-color:#4be08a;background:#4be08a}
-.ph-ico{flex:none;display:grid;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);transition:background .2s,opacity .12s}
+.ph-ico{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);transition:background .2s,opacity .12s}
 .ph-ico.on{background:var(--text);color:#1a0505}
 .ph-dot{position:relative}.ph-dot::after{content:"";position:absolute;top:10px;right:10px;width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--acc) 60%,var(--warm));box-shadow:0 0 0 2px #050102}
 .ph-core{align-self:center;flex:0 1 auto;display:block;width:min(100vw,50dvh);aspect-ratio:1;min-height:0;margin:auto 0 0;padding:0;border:0;background:none;border-radius:50%}

@@ -91,6 +91,116 @@ object UltronVoiceFx {
         return PcmAudio(sampleRate, out)
     }
 
+    /**
+     * Parses a standard 16-bit PCM RIFF/WAVE byte array and processes it with either:
+     * - "ultron" / "ultron_heavy": signature metallic comb + chorus + sub-bass + ring mod
+     * - "axis_studio": modern warm natural AI broadcast EQ + soft-knee loudness balance
+     * - "clean": untouched normalized PCM
+     */
+    fun processWavWithMode(wav: ByteArray, mode: String, amount: Float = 1.0f): PcmAudio? {
+        val parsed = parseWavMono(wav) ?: return null
+        val processed = when (mode.lowercase()) {
+            "axis_studio", "studio", "natural_ai" -> applyStudioWarmth(parsed.first, parsed.second)
+            "clean", "raw" -> parsed.first
+            else -> applyFx(parsed.first, parsed.second, amount)
+        }
+        val out = ShortArray(processed.size) { idx ->
+            (processed[idx].coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+        }
+        return PcmAudio(parsed.second, out)
+    }
+
+    /**
+     * Subtle studio-grade vocal warmth and presence for modern natural AI voices:
+     * gentle 190 Hz chest warmth + soft-knee dynamic saturation + balanced peak normalization,
+     * with zero metallic buzz or robotic artifacts.
+     */
+    fun applyStudioWarmth(x: FloatArray, sampleRate: Int): FloatArray {
+        val n = x.size
+        if (n == 0) return x.copyOf()
+        val sr = sampleRate.coerceAtLeast(8_000)
+
+        // Gentle 1st-order low-shelf warmth around 190 Hz
+        val fc = minOf(190.0, sr * 0.35)
+        val alpha = (1.0 - kotlin.math.exp(-2.0 * PI * fc / sr)).toFloat()
+        var lp = 0f
+        val out = FloatArray(n)
+        var peak = 0f
+        for (i in 0 until n) {
+            val xi = x[i]
+            lp += alpha * (xi - lp)
+            // +18% subtle chest warmth + soft tanh compression for crisp phone speaker clarity
+            val warm = xi + 0.18f * lp
+            val shaped = kotlin.math.tanh((warm * 1.15f).toDouble()).toFloat()
+            out[i] = shaped
+            val av = abs(shaped)
+            if (av > peak) peak = av
+        }
+        val gain = if (peak > 1e-6f) 0.92f / peak else 1f
+        for (i in 0 until n) out[i] *= gain
+        return out
+    }
+
+    private fun parseWavMono(wav: ByteArray): Pair<FloatArray, Int>? {
+        if (wav.size < 44) return null
+        if (wav[0].toInt().toChar() != 'R' || wav[1].toInt().toChar() != 'I' ||
+            wav[2].toInt().toChar() != 'F' || wav[3].toInt().toChar() != 'F'
+        ) return null
+        if (wav[8].toInt().toChar() != 'W' || wav[9].toInt().toChar() != 'A' ||
+            wav[10].toInt().toChar() != 'V' || wav[11].toInt().toChar() != 'E'
+        ) return null
+
+        var audioFormat = 1
+        var channels = 1
+        var sampleRate = 24_000
+        var bitsPerSample = 16
+        var dataOffset = -1
+        var dataSize = 0
+
+        var pos = 12
+        while (pos + 8 <= wav.size) {
+            val id = "${wav[pos].toInt().toChar()}${wav[pos + 1].toInt().toChar()}${wav[pos + 2].toInt().toChar()}${wav[pos + 3].toInt().toChar()}"
+            val chunkSize = u32le(wav, pos + 4)
+            val bodyStart = pos + 8
+            if (chunkSize < 0 || bodyStart > wav.size) break
+            when (id) {
+                "fmt " -> if (bodyStart + 16 <= wav.size) {
+                    audioFormat = u16le(wav, bodyStart)
+                    channels = u16le(wav, bodyStart + 2).coerceAtLeast(1)
+                    sampleRate = u32le(wav, bodyStart + 4).coerceIn(8_000, 96_000)
+                    bitsPerSample = u16le(wav, bodyStart + 14)
+                }
+                "data" -> {
+                    dataOffset = bodyStart
+                    dataSize = minOf(chunkSize, wav.size - bodyStart)
+                    break
+                }
+            }
+            val padded = chunkSize + (chunkSize and 1)
+            pos = bodyStart + padded
+        }
+
+        if (audioFormat != 1 || bitsPerSample != 16 || dataOffset < 0 || dataSize < 2) return null
+        val frameBytes = channels * 2
+        val frames = dataSize / frameBytes
+        if (frames <= 0) return null
+
+        val mono = FloatArray(frames)
+        var off = dataOffset
+        for (i in 0 until frames) {
+            var acc = 0f
+            for (ch in 0 until channels) {
+                val lo = wav[off].toInt() and 0xFF
+                val hi = wav[off + 1].toInt()
+                val s = (hi shl 8) or lo
+                acc += s / 32768f
+                off += 2
+            }
+            mono[i] = acc / channels
+        }
+        return mono to sampleRate
+    }
+
     /** Exact Ultron metallic DSP formula from src/ultron/ultron_voice.py. */
     fun applyFx(x: FloatArray, sampleRate: Int, amount: Float = 1.0f): FloatArray {
         val n = x.size

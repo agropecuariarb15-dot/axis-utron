@@ -6,6 +6,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.3.0',
+    items: [
+      ['Fixed microphone speech recognition on HyperOS 4.0', 'Explicit speech engine selection that never binds our own assistant stub, normalizes Spanish locales, captures partial speech, and automatically falls back to Android on-device offline recognition on network errors.'],
+      ['Axis Pro and Pilot fully unlocked natively', 'Removed donation and supporter key popups. Axis Pilot now activates in one tap with full HyperOS 4.0 controls unified under Axis Pro.'],
+      ['Modern AI Voice Library with native streaming flow', '8 curated voice profiles (Ultron Neural, Ultron Prime, Axis Neural, Nova Neural, Orion Pro, Aria Fluid, Sentinel Calm, and Ultra-Fast Native), device HD neural voice selector, studio warmth DSP, and optional 24 kHz OpenAI PCM streaming.'],
+      ['Startup HyperOS 4.0 Approval Center', 'Guided first-run permission wizard covering microphone, camera, notifications, Restricted Settings, Accessibility Axis Pilot, AutoStart, Battery, System Settings, DND, Notifications Access, and Default Digital Assistant.'],
+    ],
+  },
+  {
     version: '1.2.1',
     items: [
       ['Authentic Ultron metallic voice on Android', 'Ported OpenUltron’s deep metallic DSP engine (118 Hz comb mask resonance, 21 ms voice layering, 260 Hz sub-bass, and 46 Hz ring modulation) directly to Android offline, with Spanish male voice selection and a Test Ultron voice button in Settings.'],

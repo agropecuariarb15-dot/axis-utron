@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, ChevronRight, CircleHelp, Cpu, ExternalLink, Heart, KeyRound, MessageSquareText, Monitor, Palette, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, AudioLines, CheckCircle2, ChevronRight, CircleHelp, Cpu, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, Play, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage } from '../lib/brain';
-import { speakNative, type PhoneLink } from '../lib/phone';
+import { listNativeVoices, speakNative, type NativeVoice, type PhoneLink } from '../lib/phone';
 import { NOTES, type Notes } from '../lib/releaseNotes';
 import type { License } from '../lib/license';
+import { AI_VOICE_LIBRARY, resolveVoiceProfile } from '../lib/voiceLibrary';
 import type { Settings } from '../pages/UltronPage';
 import { OtherAi, PhoneLinkSettings } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
@@ -29,7 +30,7 @@ const TITLES: Record<SettingsPage, string> = {
   voice: 'Voice and language',
   talk: 'Conversation',
   look: 'Look and theme',
-  support: 'Support Ultron',
+  support: 'Axis Pro & Pilot',
   about: 'About and help',
   help: 'What you can say',
   notes: 'What’s new',
@@ -55,7 +56,7 @@ const HELP: [title: string, text: string, say?: string][] = [
   ['Talk to it', 'Tap the orb and speak, or type below.', 'What’s the weather in Pune?'],
   ['Quick commands', 'Alarms, timers, music, volume, brightness, calls and opening apps work offline in English & Spanish.', 'Pon el brillo al 60%'],
   ['Show it something', 'Tap the camera, point it at a menu, a plant or a page, and ask.', 'Translate this'],
-  ['Let it use your apps', 'Tap the crosshair and say the task. Pilot asks before it posts, sends, buys or deletes, and STOP ends it.', 'Open the calculator and work out 5 plus 4'],
+  ['Axis Pilot (Unlocked)', 'Tap the crosshair and say the task. Axis Pilot asks before it posts, sends, buys or deletes, and STOP ends it.', 'Abre la calculadora y calcula 5 más 4'],
   ['Memory', 'It keeps what you tell it on this phone.', 'Remember that I park on level 3'],
   ['Change the look', 'Tap the figure at the top, or say it.', 'Humanoid mode'],
   ['With your PC', 'When it’s linked, your PC gets the commands. Add “on my phone” to do them here.', 'Set an alarm for 7 on my phone'],
@@ -82,6 +83,7 @@ type Props = {
   supporter: License | null;
   onKey: (key: string) => Promise<boolean>;
   onSupport: () => void;
+  onApprovals?: () => void;
   updates: UpdateState;
 };
 
@@ -90,16 +92,45 @@ export function PhoneSettings(p: Props) {
   const gemma = useGemma();
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLElement>(null);
+  const [nativeVoices, setNativeVoices] = useState<NativeVoice[]>([]);
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
     title.current?.focus({ preventScroll: true }); // a screen reader says where you are
   }, [page]);
+  useEffect(() => {
+    if (page !== 'voice' || p.linked) return;
+    let alive = true;
+    void listNativeVoices().then((list) => {
+      if (alive) setNativeVoices(list);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [page, p.linked]);
 
   const clouds = cloudNames(link);
   const version = p.updates.mine.split('-')[0];
   const found = p.updates.update?.version;
   const male = s.kokoroVoice[1] === 'm';
-  const voiceName = !p.linked || s.engine !== 'browser' ? (male ? 'Male' : 'Female') : 'Phone voice';
+  const activeProfile = resolveVoiceProfile(s.voiceProfile, s.engine, s.ultronFx, male);
+  const voiceName = !p.linked || s.engine !== 'browser' ? activeProfile.name : 'Phone voice';
+  const es = s.lang.startsWith('es');
+  const langPrefix = s.lang.split('-')[0].toLowerCase();
+  const filteredNative = nativeVoices.filter((v) => v.locale.toLowerCase().startsWith(langPrefix));
+  const shownNative = filteredNative.length ? filteredNative : nativeVoices;
+
+  const previewProfile = (prof: typeof activeProfile) => {
+    const sample = es
+      ? `Soy ${prof.name === 'Ultron Neural' || prof.name === 'Ultron Prime' ? 'Axis Utron' : prof.name}. Todos los sistemas de tu Poco F8 Pro están bajo control.`
+      : `I am ${prof.name}. All systems on your Android device are online.`;
+    void speakNative(sample, s.lang, prof.male, s.rate * prof.rateScale, prof.ultronFx, {
+      dspMode: prof.dspMode,
+      voiceName: s.nativeVoice || '',
+      pitch: prof.pitch,
+      openAiKey: s.cloudTts && link.openai ? link.openai : '',
+      openAiVoice: s.cloudTts && link.openai ? prof.openAiVoice : '',
+    }).catch(() => undefined);
+  };
 
   return (
     <aside ref={body} className="jv-drawer ps" role="dialog" aria-modal="true" aria-labelledby="ps-title">
@@ -122,13 +153,13 @@ export function PhoneSettings(p: Props) {
               <Row icon={Palette} name="Look and theme" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
             </Card>
             <Card>
-              <Row icon={Heart} name="Support Ultron" now={p.supporter ? `Thank you, ${p.supporter.who}` : 'Ultron is free. Help keep it going'} onClick={() => go('support')} />
+              <Row icon={Sparkles} name="Axis Pro & Pilot" now={es ? 'Activado · Todas las funciones Pro liberadas' : 'Unlocked · All Pro & Pilot features active'} onClick={() => go('support')} />
               <Row icon={CircleHelp} name="About and help" now={found ? `Version ${found} is ready for you` : `Version ${version}`} dot={!!found} onClick={() => go('about')} />
             </Card>
           </>
         )}
 
-        {page === 'hyperos' && <PhoneSystemPanel lang={s.lang} />}
+        {page === 'hyperos' && <PhoneSystemPanel lang={s.lang} onApprovals={p.onApprovals} />}
 
         {page === 'ai' && (
           <>
@@ -161,63 +192,115 @@ export function PhoneSettings(p: Props) {
           <>
             <label>
               Language you speak
-              <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'] })}>
+              <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'], nativeVoice: '' })}>
                 {(Object.keys(LANGS) as Settings['lang'][]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
               </select>
             </label>
-            <label>
-              Voice engine
-              <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                <option value="ultron">Ultron (deep, metallic)</option>
-                <option value="browser">Phone voice (clean)</option>
-                {p.linked && <option value="kokoro">Kokoro (your PC, about 3 s per sentence)</option>}
-              </select>
-            </label>
-            {s.engine === 'ultron' && (
-              <Pick
-                name="Ultron metallic resonance"
-                now={String(s.ultronFx ?? 1)}
-                from={[
-                  ['1', 'Ultron (Default)'],
-                  ['1.6', 'Heavy metal'],
-                  ['0.5', 'Subtle'],
-                ]}
-                onPick={(v) => update({ ultronFx: Number(v) })}
-              />
-            )}
             {!p.linked ? (
               <>
-                <Pick name="Voice" now={male ? 'bm_george' : 'bf_emma'} from={[['bm_george', 'Male'], ['bf_emma', 'Female']]} onPick={(v) => update({ kokoroVoice: v })} />
+                <div className="ps-vlib">
+                  <div className="ps-vlib-head">
+                    <b>{es ? 'Librería de voces IA (flujo nativo)' : 'Modern AI Voice Library (native flow)'}</b>
+                    <small>{es ? 'Streaming frase a frase de baja latencia + DSP Ultron / Estudio IA' : 'Low-latency sentence streaming + Ultron / AI Studio DSP'}</small>
+                  </div>
+                  <div className="ps-vgrid">
+                    {AI_VOICE_LIBRARY.map((v) => {
+                      const on = activeProfile.id === v.id;
+                      return (
+                        <div key={v.id} className={`ps-vcard ${on ? 'on' : ''}`}>
+                          <button
+                            type="button"
+                            className="ps-vcard-main"
+                            aria-pressed={on}
+                            onClick={() =>
+                              update({
+                                voiceProfile: v.id,
+                                engine: v.dspMode === 'ultron' ? 'ultron' : 'browser',
+                                ultronFx: v.ultronFx,
+                                kokoroVoice: v.male ? 'bm_george' : 'bf_emma',
+                              })
+                            }
+                          >
+                            <span className="ps-vcard-top">
+                              <b>{v.name}</b>
+                              <em>{v.tag}</em>
+                            </span>
+                            <small>{es ? v.descEs : v.descEn}</small>
+                          </button>
+                          <button
+                            type="button"
+                            className="ps-vplay"
+                            aria-label={`Preview ${v.name}`}
+                            onClick={() => previewProfile(v)}
+                          >
+                            <Play size={15} fill="currentColor" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {link.openai && (
+                  <Card>
+                    <Switch
+                      name={es ? 'Voz HD Neural en nube (OpenAI PCM)' : 'Cloud Neural HD Voice (OpenAI PCM)'}
+                      now={es ? 'Flujo PCM 24 kHz en tiempo real con respaldo offline automático' : 'Real-time 24 kHz PCM streaming with automatic offline fallback'}
+                      on={!!s.cloudTts}
+                      onFlip={(on) => update({ cloudTts: on })}
+                    />
+                  </Card>
+                )}
+
+                {shownNative.length > 0 && (
+                  <label>
+                    {es ? 'Motor de voz neural del dispositivo' : 'Device neural voice base'}
+                    <select value={s.nativeVoice || ''} onChange={(e) => update({ nativeVoice: e.target.value })}>
+                      <option value="">{es ? 'Automática (mejor voz HD del idioma)' : 'Auto (best HD voice for language)'}</option>
+                      {shownNative.map((v) => (
+                        <option key={v.name} value={v.name}>
+                          {v.label} {v.gender === 'male' ? '♂' : v.gender === 'female' ? '♀' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+
                 <button
                   type="button"
                   className="ph-start"
-                  onClick={() => {
-                    const es = s.lang.startsWith('es');
-                    const sample = es
-                      ? 'Soy Axis Utron. Todos los sistemas de tu Poco F8 Pro están bajo mi control.'
-                      : 'I am Axis Utron. All systems on your Android device are online.';
-                    const fx = s.engine === 'ultron' ? (s.ultronFx ?? 1) : 0;
-                    void speakNative(sample, s.lang, male, s.rate, fx).catch(() => undefined);
-                  }}
+                  onClick={() => previewProfile(activeProfile)}
                 >
-                  {s.lang.startsWith('es') ? 'Probar voz de Ultron' : 'Test Ultron voice'}
+                  {es ? `Probar voz: ${activeProfile.name}` : `Test voice: ${activeProfile.name}`}
                 </button>
               </>
-            ) : s.engine === 'browser' ? (
-              <label>
-                Voice
-                <select value={s.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                  <option value="">Auto (best British voice)</option>
-                  {p.phoneVoices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
-                </select>
-              </label>
             ) : (
-              <label>
-                Voice
-                <select value={s.kokoroVoice} onChange={(e) => update({ kokoroVoice: e.target.value })}>
-                  {p.pcVoices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                </select>
-              </label>
+              <>
+                <label>
+                  Voice engine
+                  <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
+                    <option value="ultron">Ultron (deep, metallic)</option>
+                    <option value="browser">Phone voice (clean)</option>
+                    <option value="kokoro">Kokoro (your PC, about 3 s per sentence)</option>
+                  </select>
+                </label>
+                {s.engine === 'browser' ? (
+                  <label>
+                    Voice
+                    <select value={s.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
+                      <option value="">Auto (best British voice)</option>
+                      {p.phoneVoices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
+                    </select>
+                  </label>
+                ) : (
+                  <label>
+                    Voice
+                    <select value={s.kokoroVoice} onChange={(e) => update({ kokoroVoice: e.target.value })}>
+                      {p.pcVoices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                  </label>
+                )}
+              </>
             )}
             <label>
               <span>Speaking speed <output>{s.rate.toFixed(2)}×</output></span>
@@ -274,7 +357,7 @@ export function PhoneSettings(p: Props) {
           </>
         )}
 
-        {page === 'support' && <Support supporter={p.supporter} onKey={p.onKey} onSupport={p.onSupport} />}
+        {page === 'support' && <AxisProPage lang={s.lang} onApprovals={p.onApprovals} />}
 
         {page === 'about' && (
           <>
@@ -392,26 +475,49 @@ function Reset({ onReset }: { onReset: () => void }) {
   );
 }
 
-function Support({ supporter, onKey, onSupport }: { supporter: Props['supporter']; onKey: Props['onKey']; onSupport: () => void }) {
-  const [key, setKey] = useState('');
-  const [bad, setBad] = useState(false);
+function AxisProPage({ lang, onApprovals }: { lang: string; onApprovals?: () => void }) {
+  const es = lang.startsWith('es');
+  const features = es
+    ? [
+        ['Axis Pilot Táctil (EdgeGuard)', 'Control completo de apps, gestos, toques inteligentes, capturas y bloqueo sin ventanas de pago.'],
+        ['Agente HyperOS 4.0 (Poco F8 Pro)', 'Telemetría en vivo, brillo, No Molestar, linterna, notificaciones con privacidad OTP y AutoStart.'],
+        ['Librería de Voces IA (Flujo Nativo)', '8 perfiles modernos (Ultron Neural, Ultron Prime, Axis, Nova, Orion, Aria) + voces HD del dispositivo + OpenAI PCM.'],
+        ['Visión IA y Gemma Offline', 'Análisis de cámara en vivo, reconocimiento dual y modelo Gemma 4 E2B 100% local en tu teléfono.'],
+      ]
+    : [
+        ['Axis Pilot Touch Engine (EdgeGuard)', 'Full app automation, smart gestures, screenshots and lock with zero paywalls or nags.'],
+        ['HyperOS 4.0 System Agent', 'Live telemetry, brightness, DND, flashlight, OTP-masked notifications & AutoStart deep links.'],
+        ['Modern AI Voice Library (Native Flow)', '8 curated AI voice profiles (Ultron Neural, Axis, Nova, Orion, Aria) + device HD voices + OpenAI PCM.'],
+        ['Live Vision & Offline Gemma', 'Real-time camera understanding and 100% local on-device Gemma 4 E2B support.'],
+      ];
   return (
     <>
-      <p className="jv-hint">Ultron is free and open source. A small tip pays for the time that goes into it.</p>
-      <button className="jv-reset jv-go" onClick={onSupport}>Support Ultron</button>
-      {supporter ? (
-        <p className="jv-hint">Thank you, {supporter.who}. New features reach you first{supporter.exp < '2090' ? `, until ${supporter.exp}` : ''}.</p>
-      ) : (
-        <form onSubmit={(e) => (e.preventDefault(), void onKey(key).then((ok) => setBad(!ok)))}>
-          <label>
-            Supporter key
-            <input value={key} onChange={(e) => (setKey(e.target.value), setBad(false))} placeholder="PRO1...." spellCheck={false} autoCapitalize="none" />
-          </label>
-          <button className="jv-reset" disabled={!key.trim()}>Add key</button>
-          <p className="jv-hint" role="status">
-            {bad ? 'That key is not valid, or it has run out.' : 'Supporters get new features about six weeks before everyone else. Everything else stays free.'}
-          </p>
-        </form>
+      <div className="ps-pro-hero">
+        <span className="ps-pro-badge">
+          <Sparkles size={14} /> {es ? 'AXIS PRO · TODO LIBERADO' : 'AXIS PRO · FULLY UNLOCKED'}
+        </span>
+        <p>
+          {es
+            ? 'Todas las herramientas Pro y Pilot están integradas y activas permanentemente dentro de Axis Utron.'
+            : 'Every Pro and Pilot capability is integrated and permanently active inside Axis Utron.'}
+        </p>
+      </div>
+      <Card>
+        {features.map(([title, desc]) => (
+          <div key={title} className="ps-pro-row">
+            <CheckCircle2 size={18} />
+            <span>
+              <b>{title}</b>
+              <small>{desc}</small>
+            </span>
+          </div>
+        ))}
+      </Card>
+      {onApprovals && (
+        <button type="button" className="ph-start" onClick={onApprovals}>
+          <ShieldCheck size={18} style={{ verticalAlign: 'middle', marginRight: 8 }} />
+          {es ? 'Abrir Centro de Aprobación HyperOS 4.0' : 'Open HyperOS 4.0 Approval Center'}
+        </button>
       )}
     </>
   );
@@ -449,7 +555,25 @@ const CSS = `
 .ps-new h2{margin:0;padding:0 24px 8px;font:400 26px/1.2 "Geist Variable",sans-serif;letter-spacing:-.02em}
 .ps-scroll{flex:1;min-height:0;overflow-y:auto;padding:0 6px;margin-bottom:14px}.ps-scroll>*+*{border-top:1px solid var(--edge)}
 .ps-new .ph-start{flex:none}
+.ps-vlib{display:flex;flex-direction:column;gap:10px}
+.ps-vlib-head b{display:block;font-size:16px;color:var(--text)}
+.ps-vgrid{display:flex;flex-direction:column;gap:8px}
+.ps-vcard{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:18px;border:1px solid var(--edge);background:#1b0a0a;transition:border-color .2s,background .2s}
+.ps-vcard.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 16%,#1b0a0a)}
+.ps-vcard-main{flex:1;min-width:0;border:0;background:none;padding:0;text-align:left;color:var(--text);font:inherit}
+.ps-vcard-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ps-vcard-top b{font-size:15px;font-weight:600}
+.ps-vcard-top em{font-style:normal;font-size:11px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.09);color:var(--warm,#ff9a5a)}
+.ps-vcard-main small{margin-top:4px;font-size:12px;line-height:1.35;color:var(--muted)}
+.ps-vplay{flex:none;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.08);color:#fff}
+.ps-pro-hero{padding:16px 18px;border-radius:20px;background:linear-gradient(135deg,rgba(255,42,31,.2),rgba(255,154,90,.08));border:1px solid rgba(255,90,60,.36)}
+.ps-pro-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.08em;color:#ffb4a2}
+.ps-pro-hero p{margin:8px 0 0;font-size:14px;line-height:1.45;color:var(--text)}
+.ps-pro-row{display:flex;align-items:flex-start;gap:12px;padding:14px 16px}
+.ps-pro-row svg{flex:none;margin-top:2px;color:#4be08a}
+.ps-pro-row b{display:block;font-size:15px}
 /* narrow phones, big text: the colours wrap */
 .jv-phone .ps .jv-swatches{flex-wrap:wrap;justify-content:flex-start;gap:12px}
 @media (prefers-reduced-motion:reduce){.jv-phone .jv-drawer.ps,.ps-page{animation:none}}
 `;
+

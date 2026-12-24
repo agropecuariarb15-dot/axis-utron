@@ -84,13 +84,61 @@ class NotificationArgs {
  * - Installed App inspector & launcher
  */
 @TauriPlugin(
-    permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")]
+    permissions = [
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
+        Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
+        Permission(strings = [Manifest.permission.CAMERA], alias = "camera"),
+        Permission(
+            strings = [
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.CAMERA,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ],
+            alias = "core",
+        ),
+        Permission(
+            strings = [
+                Manifest.permission.RECORD_AUDIO,
+                Manifest.permission.CAMERA,
+            ],
+            alias = "mediaCore",
+        ),
+    ]
 )
 class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private val audio get() = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val notifications get() = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private val power get() = activity.getSystemService(Context.POWER_SERVICE) as PowerManager
     private var torchOn = false
+
+    @Command
+    fun requestCorePermissions(invoke: Invoke) {
+        val alias = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "core" else "mediaCore"
+        if (getPermissionState(alias) == PermissionState.GRANTED) {
+            resolveCorePermissionState(invoke)
+            return
+        }
+        requestPermissionForAlias(alias, invoke, "corePermissionsAnswered")
+    }
+
+    @PermissionCallback
+    private fun corePermissionsAnswered(invoke: Invoke) {
+        resolveCorePermissionState(invoke)
+    }
+
+    private fun resolveCorePermissionState(invoke: Invoke) {
+        val mic = ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val cam = ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val notif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+        invoke.resolve(JSObject().apply {
+            put("micGranted", mic)
+            put("cameraGranted", cam)
+            put("notificationsGranted", notif)
+            put("allGranted", mic && cam && notif)
+        })
+    }
 
     @Command
     fun telemetry(invoke: Invoke) {
@@ -133,7 +181,7 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
         AgentForegroundService.start(activity)
         invoke.resolve(JSObject().apply {
             put("running", true)
-            put("said", "Ultron background agent active.")
+            put("said", "Axis background agent active.")
         })
     }
 
@@ -143,7 +191,7 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
             AgentForegroundService.start(activity)
             invoke.resolve(JSObject().apply {
                 put("running", true)
-                put("said", "Ultron background agent active.")
+                put("said", "Axis background agent active.")
             })
         } catch (e: Exception) {
             invoke.reject("Could not start background agent: ${e.message}")
@@ -155,7 +203,7 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
         AgentForegroundService.stop(activity)
         invoke.resolve(JSObject().apply {
             put("running", false)
-            put("said", "Ultron background agent stopped.")
+            put("said", "Axis background agent stopped.")
         })
     }
 
@@ -829,9 +877,16 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
         val dndAccess = notifications.isNotificationPolicyAccessGranted
         val canOverlay = Settings.canDrawOverlays(activity)
         val notificationAccess = UltronNotificationListener.isEnabled(activity)
+        val micGranted = ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val cameraGranted = ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         } else true
+        val isDefaultAssistant = runCatching {
+            val a1 = Settings.Secure.getString(activity.contentResolver, "assistant").orEmpty()
+            val a2 = Settings.Secure.getString(activity.contentResolver, "voice_interaction_service").orEmpty()
+            a1.contains(activity.packageName) || a2.contains(activity.packageName)
+        }.getOrDefault(false)
         val fgRunning = AgentForegroundService.running
 
         val score = SystemAgentRules.readinessScore(
@@ -853,6 +908,9 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
             put("canDrawOverlays", canOverlay)
             put("notificationAccess", notificationAccess)
             put("notificationsGranted", notifGranted)
+            put("micGranted", micGranted)
+            put("cameraGranted", cameraGranted)
+            put("isDefaultAssistant", isDefaultAssistant)
             put("torchOn", torchOn)
             put("readinessScore", score)
         }

@@ -42,6 +42,12 @@ class UltronVoiceFxTest {
         val maxAbs = result.samples.maxOf { abs(it.toInt()) }
         assertTrue("maxAbs=$maxAbs", maxAbs in 27_000..30_500)
         assertNull(UltronVoiceFx.processWav(byteArrayOf(1, 2, 3), 1.0f))
+
+        val studio = UltronVoiceFx.processWavWithMode(wav, "axis_studio")
+        assertNotNull(studio)
+        assertEquals(sr, studio!!.sampleRate)
+        val studioPeak = studio.samples.maxOf { abs(it.toInt()) }
+        assertTrue("studioPeak=$studioPeak", studioPeak in 28_000..31_500)
     }
 
     private fun buildWav(sampleRate: Int, pcm: ShortArray): ByteArray {

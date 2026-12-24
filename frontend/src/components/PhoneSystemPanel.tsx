@@ -38,7 +38,7 @@ import {
 
 type SubTab = 'controls' | 'hyperos' | 'notifs' | 'apps';
 
-export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) => void }) {
+export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) => void; onApprovals?: () => void }) {
   const es = (p.lang ?? 'es').startsWith('es');
   const [tab, setTab] = useState<SubTab>('controls');
   const [tel, setTel] = useState<SystemTelemetry | null>(null);
@@ -134,9 +134,16 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
                 : 'Loading live Android telemetry...'}
           </p>
         </div>
-        <button className="sys-icon-btn" onClick={() => void refresh()} aria-label={es ? 'Actualizar' : 'Refresh'}>
-          <RefreshCw size={18} className={busy ? 'sys-spin' : ''} />
-        </button>
+        <div style={{ display: 'flex', gap: 6 }}>
+          {p.onApprovals && (
+            <button className="sys-chip" onClick={p.onApprovals}>
+              {es ? 'Permisos' : 'Approvals'}
+            </button>
+          )}
+          <button className="sys-icon-btn" onClick={() => void refresh()} aria-label={es ? 'Actualizar' : 'Refresh'}>
+            <RefreshCw size={18} className={busy ? 'sys-spin' : ''} />
+          </button>
+        </div>
       </div>
 
       <div className="sys-bar-wrap" aria-label="Agent readiness">

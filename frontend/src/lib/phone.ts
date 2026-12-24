@@ -170,8 +170,49 @@ export async function listenOnce(lang: string): Promise<string> {
   return r?.text ?? '';
 }
 
-export async function speakNative(text: string, lang: string, male: boolean, rate: number, ultronFx = 1): Promise<void> {
-  await invoke('plugin:ultronvoice|speak', { text, lang, male, rate, ultronFx });
+export type NativeVoice = {
+  name: string;
+  locale: string;
+  label: string;
+  gender: 'male' | 'female' | 'neutral';
+  quality: number;
+  network: boolean;
+};
+
+export type SpeakNativeOpts = {
+  dspMode?: 'ultron' | 'axis_studio' | 'clean';
+  voiceName?: string;
+  pitch?: number;
+  openAiKey?: string;
+  openAiVoice?: string;
+};
+
+export async function speakNative(
+  text: string,
+  lang: string,
+  male: boolean,
+  rate: number,
+  ultronFx = 1,
+  opts: SpeakNativeOpts = {},
+): Promise<void> {
+  await invoke('plugin:ultronvoice|speak', {
+    text,
+    lang,
+    male,
+    rate,
+    ultronFx,
+    dspMode: opts.dspMode ?? (ultronFx > 0.05 ? 'ultron' : 'clean'),
+    voiceName: opts.voiceName ?? '',
+    pitch: opts.pitch ?? 0,
+    openAiKey: opts.openAiKey ?? '',
+    openAiVoice: opts.openAiVoice ?? '',
+  });
+}
+
+export async function listNativeVoices(): Promise<NativeVoice[]> {
+  return invoke<{ voices?: NativeVoice[] }>('plugin:ultronvoice|listVoices')
+    .then((r) => r?.voices ?? [])
+    .catch(() => []);
 }
 
 export function stopNative(): void {

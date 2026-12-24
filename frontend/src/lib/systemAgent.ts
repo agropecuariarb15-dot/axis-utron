@@ -75,9 +75,19 @@ export type SystemTelemetry = {
     canDrawOverlays: boolean;
     notificationAccess?: boolean;
     notificationsGranted: boolean;
+    micGranted?: boolean;
+    cameraGranted?: boolean;
+    isDefaultAssistant?: boolean;
     torchOn: boolean;
     readinessScore: number;
   };
+};
+
+export type CorePermissionResult = {
+  micGranted: boolean;
+  cameraGranted: boolean;
+  notificationsGranted: boolean;
+  allGranted: boolean;
 };
 
 export type InstalledApp = {
@@ -120,6 +130,9 @@ export type SystemControlResult = { ok: boolean; said: string; data?: string };
 
 export const getTelemetry = (): Promise<SystemTelemetry | null> =>
   invoke<SystemTelemetry>('plugin:ultronsystem|telemetry').catch(() => null);
+
+export const requestCorePermissions = (): Promise<CorePermissionResult | null> =>
+  invoke<CorePermissionResult>('plugin:ultronsystem|requestCorePermissions').catch(() => null);
 
 export const systemControl = (
   action: string,

@@ -41,4 +41,37 @@ class VoiceRulesTest {
         assertEquals("es-es-x-eef-local", VoiceRules.pick(es, "spa", "ESP", true)?.name)
         assertEquals("es-us-x-esa-local", VoiceRules.pick(es, "spa", "USA", false)?.name)
     }
+
+    @Test fun recognizerChainExcludesOwnStubAndIncludesOnDeviceFallback() {
+        val services = listOf(
+            "com.ultron.phone" to "com.ultron.phone.UltronStubRecognitionService",
+            "com.google.android.googlequicksearchbox" to "com.google.android.voicesearch.serviceapi.GoogleRecognitionService",
+            "com.google.android.tts" to "com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService",
+        )
+        val chain = VoiceRules.buildEngineChain(services, "com.ultron.phone", onDeviceAvailable = true)
+        assertEquals(
+            SpeechEngineChoice.Service("com.google.android.tts", "com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService", false),
+            chain[0],
+        )
+        assertEquals(SpeechEngineChoice.OnDevice, chain[1])
+        assertEquals(
+            SpeechEngineChoice.Service("com.google.android.googlequicksearchbox", "com.google.android.voicesearch.serviceapi.GoogleRecognitionService", false),
+            chain[2],
+        )
+        assertEquals(
+            SpeechEngineChoice.Service("com.google.android.tts", "com.google.android.apps.speech.tts.googletts.service.GoogleTTSRecognitionService", true),
+            chain[3],
+        )
+        assertEquals(true, chain.none { it is SpeechEngineChoice.Service && it.packageName == "com.ultron.phone" })
+    }
+
+    @Test fun normalizesHyperOsSpanishLocaleAndNetworkFallback() {
+        assertEquals("es-US", VoiceRules.normalizeSpeechLocale("es-419"))
+        assertEquals("es-ES", VoiceRules.normalizeSpeechLocale("es-ES"))
+        assertEquals(true, VoiceRules.shouldFallbackOnError(2)) // ERROR_NETWORK
+        assertEquals(true, VoiceRules.shouldFallbackOnError(11)) // ERROR_SERVER_DISCONNECTED
+        assertEquals(false, VoiceRules.shouldFallbackOnError(7)) // ERROR_NO_MATCH
+        assertEquals(true, VoiceRules.friendlyErrorMessage(2, "es-419").contains("Google"))
+    }
 }
+
