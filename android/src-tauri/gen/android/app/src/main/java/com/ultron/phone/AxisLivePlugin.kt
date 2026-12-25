@@ -192,7 +192,7 @@ class AxisLivePlugin(private val activity: Activity) : Plugin(activity) {
         if (prov == "openai") {
             connectOpenAi(args)
         } else {
-            connectGemini(args, "models/gemini-live-1")
+            connectGemini(args, "models/gemini-2.5-flash-native-audio-preview-09-2025")
         }
         invoke.resolve(buildStatus())
     }
@@ -244,9 +244,9 @@ class AxisLivePlugin(private val activity: Activity) : Plugin(activity) {
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) = handleGeminiMessage(webSocket, bytes.utf8())
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                if (running.get() && !fallbackTried && modelName != "models/gemini-4-live" && (code == 1008 || code == 1007 || code == 1011)) {
+                if (running.get() && !fallbackTried && modelName != "models/gemini-2.0-flash-exp" && (code == 1008 || code == 1007 || code == 1011)) {
                     fallbackTried = true
-                    connectGemini(args, "models/gemini-4-live")
+                    connectGemini(args, "models/gemini-2.0-flash-exp")
                     return
                 }
                 if (running.get()) teardown("error", if (reason.isNotBlank()) "AXIS Live cerrado: $reason" else "Conexión AXIS Live finalizada.")
@@ -254,9 +254,9 @@ class AxisLivePlugin(private val activity: Activity) : Plugin(activity) {
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (!running.get()) return
-                if (!fallbackTried && modelName != "models/gemini-4-live") {
+                if (!fallbackTried && modelName != "models/gemini-2.0-flash-exp") {
                     fallbackTried = true
-                    connectGemini(args, "models/gemini-4-live")
+                    connectGemini(args, "models/gemini-2.0-flash-exp")
                     return
                 }
                 teardown("error", "No se pudo conectar a AXIS Live (${t.message ?: "red"}). Verifica tu llave de Google Gemini.")

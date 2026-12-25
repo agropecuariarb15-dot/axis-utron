@@ -6,6 +6,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.0.2',
+    items: [
+      ['AXIS Live actualizado (Gemini Live)', 'Modelos actualizados a gemini-2.5-flash-native-audio-preview-09-2025 con respaldo automático a gemini-2.0-flash-exp.'],
+      ['Cámara y Chat juntos abajo (más pequeños)', 'El icono de Chat se movió junto al de Cámara en la barra inferior en tamaño compacto para un encabezado más limpio.'],
+      ['Chat Pro sin bolsas verdes', 'Se quitaron las tarjetas verdes de memoria FTS y guardado para mostrar una conversación limpia sin anexos; el modelo ya no expone etiquetas internas.'],
+    ],
+  },
+  {
     version: '2.0.1',
     items: [
       ['Puntito verde/rojo discreto en esquina', 'Se eliminó la píldora flotante que tapaba los iconos del encabezado y de la cámara; ahora es solo un botón de punto verde/rojo sin texto.'],

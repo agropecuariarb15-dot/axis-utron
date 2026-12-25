@@ -122,9 +122,6 @@ export function PhoneHud(p: {
         <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Ver humanoide' : 'Ver orbe'}>
           {p.look === 'orb' ? <PersonStanding size={21} /> : <Orbit size={21} />}
         </button>
-        <button className="ph-ico" onClick={() => (p.onOpenChat ? p.onOpenChat() : p.onSheet('chat'))} aria-label="Abrir Chat Pro de AXIS">
-          <MessageSquareText size={21} />
-        </button>
         <button className={`ph-ico ${p.update ? 'ph-dot' : ''}`} onClick={p.onSettings} aria-label={p.update ? 'Ajustes, actualización lista' : 'Ajustes'}>
           <Settings2 size={21} />
         </button>
@@ -166,8 +163,11 @@ export function PhoneHud(p: {
       )}
 
       <form className={`ph-dock ph-dock-${phase}`} onSubmit={submit}>
-        <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Cerrar cámara' : 'Abrir cámara'}>
-          <Camera size={22} />
+        <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} style={{ width: 34, height: 34 }} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Cerrar cámara' : 'Abrir cámara'}>
+          <Camera size={18} />
+        </button>
+        <button type="button" className="ph-ico" style={{ width: 34, height: 34 }} onClick={() => (p.onOpenChat ? p.onOpenChat() : p.onSheet('chat'))} aria-label="Abrir Chat Pro de AXIS">
+          <MessageSquareText size={18} />
         </button>
         <label className="sr-only" htmlFor="ph-input">Mensaje para AXIS</label>
         <input

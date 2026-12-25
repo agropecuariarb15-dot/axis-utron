@@ -194,20 +194,6 @@ function RichMessage({
         {time && <time>{time}</time>}
       </div>
 
-      {msg.tools && msg.tools.length > 0 && (
-        <div className="ac-tools">
-          {msg.tools.map((t, idx) => (
-            <div key={idx} className="ac-tool-card">
-              <Brain size={13} aria-hidden />
-              <div>
-                <b>{t.label}</b>
-                {t.detail && <small>{t.detail}</small>}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
       {think && (
         <div className="ac-think">
           <button type="button" onClick={() => setShowThink((v) => !v)}>
