@@ -11,6 +11,7 @@
     "ultroncommand:default",
     "ultronupdate:default",
     "ultronsystem:default",
-    "axislive:default"
+    "axislive:default",
+    "axismemory:default"
   ]
 }

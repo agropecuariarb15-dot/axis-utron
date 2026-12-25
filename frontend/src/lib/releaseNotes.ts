@@ -6,6 +6,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.5.0',
+    items: [
+      ['Chat Pro completo (estilo Open WebUI, LobeChat y LibreChat)', 'Ventana de chat a pantalla completa con barra de entrada integrada, Markdown completo, bloques de código copiables, tablas, fórmulas LaTeX, razonamiento colapsable, adjuntos de imágenes o archivos, selector dinámico de modelo y acciones por mensaje (Copiar, Escuchar, Regenerar).'],
+      ['Memoria persistente de 3 niveles (Cero Olvidos)', 'Motor nativo Kotlin con SQLite FTS4, archivo maestro MEMORY.md editable, historiales automáticos por sesión con cabecera YAML en historiales/YYYY-MM/, búsqueda global instantánea y guardado automático de recuerdos durante la conversación.'],
+      ['Respaldo local inmediato y Google Drive Sync', 'Exportación en un toque a Documents/Axis_AI_Memory/ y sincronización automática en segundo plano (WorkManager) hacia /Axis_AI_Memory/ en Google Drive REST v3 con restauración de MEMORY.md.'],
+      ['Compilación automatizada en GitHub Actions', 'Workflow CI/CD incluido para compilar y publicar APKs Android directamente desde GitHub sin depender de cable USB.'],
+    ],
+  },
+  {
     version: '1.4.0',
     items: [
       ['AXIS unificado (Open-Axis por Eduardo Pecchio)', 'Un solo agente limpio y exclusivo para Android: habla, abre la cámara automáticamente cuando le pides ver o leer algo, te guía visualmente y controla tus apps o HyperOS 4.0 sin personalidades divididas ni menús de PC.'],

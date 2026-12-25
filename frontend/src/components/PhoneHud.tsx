@@ -59,6 +59,7 @@ export function PhoneHud(p: {
   onLook: () => void;
   onVision: () => void;
   onSettings: () => void;
+  onOpenChat?: () => void;
   onCore: () => void;
   onDraft: (s: string) => void;
   onAsk: (s: string) => void;
@@ -121,7 +122,7 @@ export function PhoneHud(p: {
         <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Ver humanoide' : 'Ver orbe'}>
           {p.look === 'orb' ? <PersonStanding size={21} /> : <Orbit size={21} />}
         </button>
-        <button className="ph-ico" onClick={() => p.onSheet('chat')} aria-label="Chat y sistema">
+        <button className="ph-ico" onClick={() => (p.onOpenChat ? p.onOpenChat() : p.onSheet('chat'))} aria-label="Abrir Chat Pro de AXIS">
           <MessageSquareText size={21} />
         </button>
         <button className={`ph-ico ${p.update ? 'ph-dot' : ''}`} onClick={p.onSettings} aria-label={p.update ? 'Ajustes, actualización lista' : 'Ajustes'}>
@@ -159,6 +160,7 @@ export function PhoneHud(p: {
 
       {!talked && !p.vision && (
         <div className="ph-ideas">
+          {p.onOpenChat && <button onClick={p.onOpenChat}><MessageSquareText size={16} aria-hidden /> Chat Pro</button>}
           {p.onApprovals && <button onClick={p.onApprovals}><ShieldCheck size={16} aria-hidden /> Permisos Android</button>}
           <button onClick={() => p.onSheet('system')}><Cpu size={16} aria-hidden /> Panel HyperOS y Doctor</button>
           <button onClick={p.onVision}><Camera size={16} aria-hidden /> Visión IA</button>

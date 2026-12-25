@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, CheckCircle2, ChevronRight, CircleHelp, Cpu, ExternalLink, KeyRound, MessageSquareText, Palette, Play, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, AudioLines, CheckCircle2, ChevronRight, CircleHelp, Cpu, Database, ExternalLink, KeyRound, MessageSquareText, Palette, Play, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage } from '../lib/brain';
 import { listNativeVoices, speakNative, type NativeVoice, type PhoneLink } from '../lib/phone';
 import { NOTES, type Notes } from '../lib/releaseNotes';
 import type { License } from '../lib/license';
 import { AI_VOICE_LIBRARY, resolveVoiceProfile } from '../lib/voiceLibrary';
 import type { Settings } from '../pages/UltronPage';
+import { AxisMemorySettings } from './AxisMemorySettings';
 import { OtherAi } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 import { PhoneSystemPanel } from './PhoneSystemPanel';
@@ -15,7 +16,7 @@ import { UpdateRow, type UpdateState } from './PhoneUpdate';
  * Android-only Settings for AXIS (Open-Axis · Eduardo Pecchio).
  * Clean Android menu with zero PC-linking clutter, zero Ultron/Pilot mentions.
  */
-export type SettingsPage = 'menu' | 'hyperos' | 'ai' | 'gemma' | 'other' | 'voice' | 'talk' | 'look' | 'support' | 'about' | 'help' | 'notes';
+export type SettingsPage = 'menu' | 'hyperos' | 'memory' | 'ai' | 'gemma' | 'other' | 'voice' | 'talk' | 'look' | 'support' | 'about' | 'help' | 'notes';
 const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about' };
 /** Where "back" goes; null closes Settings. */
 export const pageBefore = (page: SettingsPage): SettingsPage | null => (page === 'menu' ? null : PARENT[page] ?? 'menu');
@@ -23,6 +24,7 @@ export const pageBefore = (page: SettingsPage): SettingsPage | null => (page ===
 const TITLES: Record<SettingsPage, string> = {
   menu: 'Ajustes de AXIS',
   hyperos: 'Android y HyperOS 4.0',
+  memory: 'Memoria y Google Drive',
   ai: 'IA y llaves',
   gemma: 'Gemma en este Android',
   other: 'Otra IA',
@@ -132,6 +134,7 @@ export function PhoneSettings(p: Props) {
           <>
             <Card>
               <Row icon={Cpu} name="Android y HyperOS 4.0" now="Controles, permisos, telemetría y AXIS Doctor" onClick={() => go('hyperos')} />
+              <Row icon={Database} name="Memoria y Google Drive" now="Cero Olvidos (3 niveles), MEMORY.md y Drive Sync" onClick={() => go('memory')} />
               <Row icon={KeyRound} name="IA y llaves" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma en este Android' : 'Agrega una llave gratis')} onClick={() => go('ai')} />
             </Card>
             <Card>
@@ -147,6 +150,7 @@ export function PhoneSettings(p: Props) {
         )}
 
         {page === 'hyperos' && <PhoneSystemPanel lang={s.lang} onApprovals={p.onApprovals} />}
+        {page === 'memory' && <AxisMemorySettings />}
 
         {page === 'ai' && (
           <>

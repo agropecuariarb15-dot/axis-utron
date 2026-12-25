@@ -81,6 +81,17 @@ fn axis_live<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// AXIS Memory: 3-tier persistent memory (SQLite FTS4 + MEMORY.md + episodic .md histories) and Google Drive / local backup.
+fn axis_memory<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("axismemory")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "AxisMemoryPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -91,6 +102,7 @@ pub fn run() {
         .plugin(update())
         .plugin(system_agent())
         .plugin(axis_live())
+        .plugin(axis_memory())
         .run(tauri::generate_context!())
         .expect("error while running AXIS");
 }

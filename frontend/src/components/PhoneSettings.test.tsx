@@ -29,7 +29,7 @@ const settings: Props['settings'] = {
   look: 'orb',
   orb: 'neural',
 };
-const quiet: Props['updates'] = { mine: '1.4.0', update: null, step: 'none', percent: 0, error: '', open: false, close: vi.fn(), go: vi.fn(), show: vi.fn(), check: vi.fn() };
+const quiet: Props['updates'] = { mine: '1.5.0', update: null, step: 'none', percent: 0, error: '', open: false, close: vi.fn(), go: vi.fn(), show: vi.fn(), check: vi.fn() };
 const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
   renderToStaticMarkup(
@@ -58,20 +58,21 @@ beforeEach(() => {
 it('lists every Android-only AXIS topic with zero PC clutter', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
-  expect(names).toEqual(['Android y HyperOS 4.0', 'IA y llaves', 'Voz e idioma', 'Conversación', 'Apariencia y tema', 'Open-Axis Pro', 'Acerca de y ayuda']);
-  for (const now of ['Agrega una llave gratis', 'AXIS Natural, Español (Latinoamérica)', 'Respuestas cortas, te llama Eduardo', 'Orbe neural, AXIS rojo', 'Versión 1.4.0']) expect(menu).toContain(now);
+  expect(names).toEqual(['Android y HyperOS 4.0', 'Memoria y Google Drive', 'IA y llaves', 'Voz e idioma', 'Conversación', 'Apariencia y tema', 'Open-Axis Pro', 'Acerca de y ayuda']);
+  for (const now of ['Agrega una llave gratis', 'AXIS Natural, Español (Latinoamérica)', 'Respuestas cortas, te llama Eduardo', 'Orbe neural, AXIS rojo', 'Versión 1.5.0']) expect(menu).toContain(now);
   expect(menu).not.toContain('Your PC');
   expect(menu).not.toMatch(/ultron/i);
 });
 
 it('marks About and help when a new version is out', () => {
-  const update = { version: '1.4.1', url: '', sha256: '', mb: 38, news: [] } as unknown as Props['updates']['update'];
-  expect(html('menu', { updates: { ...quiet, update } })).toContain('Versión 1.4.1 disponible');
+  const update = { version: '1.5.1', url: '', sha256: '', mb: 38, news: [] } as unknown as Props['updates']['update'];
+  expect(html('menu', { updates: { ...quiet, update } })).toContain('Versión 1.5.1 disponible');
 });
 
 it('keeps every Android setting reachable', () => {
   const on: [SettingsPage, string[], Partial<Props>?][] = [
     ['hyperos', ['Android y HyperOS 4.0', 'HyperOS 4.0']],
+    ['memory', ['MEMORIA CERO OLVIDOS', 'Google Drive REST v3', 'Exportar respaldo local']],
     ['ai', ['OpenRouter', 'NVIDIA', 'Google', 'Claude', 'OpenAI', 'Gemma en este Android', 'Otra IA']],
     ['gemma', ['Download (2.5 GB']],
     ['other', ['API key', 'Model', 'API address']],

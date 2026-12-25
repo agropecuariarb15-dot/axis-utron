@@ -48,7 +48,31 @@ fn main() {
                     "dismissNotification",
                 ]),
             )
-            .plugin("axislive", plugin(&["start", "stop", "status", "sendText"])),
+            .plugin("axislive", plugin(&["start", "stop", "status", "sendText"]))
+            .plugin(
+                "axismemory",
+                plugin(&[
+                    "listConversations",
+                    "createConversation",
+                    "renameConversation",
+                    "deleteConversation",
+                    "getMessages",
+                    "appendMessage",
+                    "clearConversation",
+                    "saveMemory",
+                    "updateMemory",
+                    "deleteMemory",
+                    "listMemories",
+                    "getMemoryMd",
+                    "saveMemoryMd",
+                    "searchAll",
+                    "exportLocalBackup",
+                    "configureDrive",
+                    "driveStatus",
+                    "syncDriveNow",
+                    "restoreDriveNow",
+                ]),
+            ),
     )
     .expect("tauri build");
 }

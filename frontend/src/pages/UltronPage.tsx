@@ -20,7 +20,7 @@ import { PhoneSettings, pageBefore, WhatsNew, type SettingsPage } from '../compo
 import { UpdateSheet, useUpdate } from '../components/PhoneUpdate';
 import { LinkQr, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
-import { answer, cloudNames, gemmaState, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
+import { answer, availableModelOptions, cloudNames, gemmaState, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
 import { fly, instantScroll, pilotState } from '../lib/pilot';
@@ -28,8 +28,26 @@ import { facts, memoryCommand, memoryNote } from '../lib/skills';
 import { PhoneVision } from '../components/PhoneVision';
 import { PhoneSystemPanel } from '../components/PhoneSystemPanel';
 import { AXIS_APPROVED_KEY, AxisApprovalWizard } from '../components/AxisApprovalWizard';
+import { AxisChatView, type ChatAttachment } from '../components/AxisChatView';
 import { AXIS_CAPABILITIES_NOTE, classifyAxisIntent, parseInlineAxisAction, type AxisMode } from '../lib/axisCore';
 import { axisLiveStatus, pickLiveCredentials, sendAxisLiveText, startAxisLive, stopAxisLive } from '../lib/axisLive';
+import {
+  appendMessage,
+  buildMemorySystemPrompt,
+  createConversation,
+  extractMemoryDirectives,
+  getMemoryMarkdown,
+  getMessages,
+  listConversations,
+  renameConversation,
+  saveMemoryFact,
+  searchAllMemory,
+  stripMemoryDirectives,
+  updateMemoryFact,
+  type AxisChatMessage,
+  type AxisConversation,
+  type AxisToolEvent,
+} from '../lib/axisMemory';
 import { getTelemetry, systemContextNote } from '../lib/systemAgent';
 import { resolveVoiceProfile, type AiVoiceProfileId } from '../lib/voiceLibrary';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
@@ -400,8 +418,26 @@ export function UltronPage() {
   camRef.current = cam;
   const [scan, setScan] = useState(false); // reading the PC's link code
   const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const chatOpenRef = useRef(false);
+  chatOpenRef.current = chatOpen;
+  const [conversations, setConversations] = useState<AxisConversation[]>([]);
+  const [activeConvId, setActiveConvId] = useState<string | null>(null);
+  const activeConvIdRef = useRef<string | null>(null);
+  activeConvIdRef.current = activeConvId;
+  const [chatMessages, setChatMessages] = useState<AxisChatMessage[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>(() => {
+    try {
+      return localStorage.getItem('axis.model') || 'auto';
+    } catch {
+      return 'auto';
+    }
+  });
+  const selectedModelRef = useRef(selectedModel);
+  selectedModelRef.current = selectedModel;
+  const [gemmaReady, setGemmaReady] = useState(false);
   // Phone: something covers the whole screen, so the orb or humanoid behind it stops drawing (GPU, battery).
-  const covered = onPhone() && (vision || scan || showSettings || !!setup || showApprovals);
+  const covered = onPhone() && (vision || scan || showSettings || !!setup || showApprovals || chatOpen);
   const coveredRef = useRef(covered);
   coveredRef.current = covered;
   const visionRef = useRef(false);
@@ -769,6 +805,96 @@ export function UltronPage() {
     };
   }, [go, liveActive, say]);
 
+  // 3-Tier Persistent Memory & Multi-Conversation helpers (AXIS Chat Pro).
+  const refreshConversations = useCallback(async () => {
+    if (!onPhone()) return;
+    const list = await listConversations();
+    setConversations(list);
+    if (activeConvIdRef.current && !list.some((c) => c.id === activeConvIdRef.current)) {
+      const next = list[0] ?? null;
+      setActiveConvId(next?.id ?? null);
+      if (next) {
+        const msgs = await getMessages(next.id);
+        setChatMessages(msgs);
+        historyRef.current = msgs
+          .filter((m) => m.role !== 'system')
+          .slice(-HISTORY_LIMIT)
+          .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content }));
+      } else {
+        setChatMessages([]);
+        historyRef.current = [];
+      }
+    }
+  }, []);
+
+  const selectConversation = useCallback(async (id: string) => {
+    setActiveConvId(id);
+    activeConvIdRef.current = id;
+    const msgs = await getMessages(id);
+    setChatMessages(msgs);
+    setLog(msgs.map((m) => ({ role: m.role === 'assistant' ? 'ultron' : m.role, text: m.content })));
+    historyRef.current = msgs
+      .filter((m) => m.role !== 'system')
+      .slice(-HISTORY_LIMIT)
+      .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content }));
+    replyRef.current = '';
+    const conv = (await listConversations()).find((c) => c.id === id);
+    if (conv?.model) {
+      setSelectedModel(conv.model);
+      selectedModelRef.current = conv.model;
+    }
+  }, []);
+
+  const startNewConversation = useCallback(async () => {
+    const conv = await createConversation('Nueva conversación', selectedModelRef.current || 'auto');
+    setActiveConvId(conv.id);
+    activeConvIdRef.current = conv.id;
+    setChatMessages([]);
+    setLog([]);
+    historyRef.current = [];
+    replyRef.current = '';
+    setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)]);
+  }, []);
+
+  const ensureActiveConversation = useCallback(async (seedTitle?: string): Promise<string> => {
+    if (activeConvIdRef.current) return activeConvIdRef.current;
+    const conv = await createConversation((seedTitle || 'Nueva conversación').slice(0, 54), selectedModelRef.current || 'auto');
+    setActiveConvId(conv.id);
+    activeConvIdRef.current = conv.id;
+    setConversations((prev) => [conv, ...prev.filter((c) => c.id !== conv.id)]);
+    return conv.id;
+  }, []);
+
+  const changeSelectedModel = useCallback((modelId: string) => {
+    setSelectedModel(modelId);
+    selectedModelRef.current = modelId;
+    try {
+      localStorage.setItem('axis.model', modelId);
+    } catch {
+      /* ignore */
+    }
+    if (activeConvIdRef.current) {
+      void renameConversation(activeConvIdRef.current, '', modelId).then(() => refreshConversations());
+    }
+  }, [refreshConversations]);
+
+  useEffect(() => {
+    if (!onPhone()) return;
+    let dead = false;
+    void (async () => {
+      const [list, g] = await Promise.all([listConversations(), gemmaState().catch(() => ({ state: 'none' as const }))]);
+      if (dead) return;
+      setGemmaReady(g.state === 'ready');
+      setConversations(list);
+      if (list.length > 0 && !activeConvIdRef.current) {
+        await selectConversation(list[0].id);
+      }
+    })();
+    return () => {
+      dead = true;
+    };
+  }, [selectConversation]);
+
   // ---------------------------------------------------------------- recording
   const startRecorder = useCallback(() => {
     const stream = streamRef.current;
@@ -1073,16 +1199,38 @@ export function UltronPage() {
 
   // ------------------------------------------------------------- conversation
   const respond = useCallback(
-    async (text: string, spoken = false) => {
+    async (text: string, spoken = false, attachment: ChatAttachment | null = null) => {
       const runId = ++runIdRef.current;
       const abort = new AbortController();
       abortRef.current = abort;
       const s = settingsRef.current;
+      const voiceReply = !chatOpenRef.current || spoken;
       orbRef.current.effort = 'easy';
       orbRef.current.tools = 0;
       go('thinking');
       say({ role: 'user', text });
       if (LEARN_VOICE.test(text)) setTour(VOICE);
+
+      const convId = onPhone() ? await ensureActiveConversation(text) : '';
+      const pushLocalChat = (msg: Omit<AxisChatMessage, 'id' | 'conversationId' | 'createdAt'>) => {
+        if (!onPhone()) return;
+        setChatMessages((prev) => [
+          ...prev,
+          { id: Date.now() + Math.floor(Math.random() * 1000), conversationId: convId, createdAt: Date.now(), ...msg },
+        ]);
+      };
+      const persistAssistant = async (content: string, model = '', tools: AxisToolEvent[] = []) => {
+        if (!onPhone() || !convId || !content.trim()) return;
+        await appendMessage({ conversationId: convId, role: 'ultron', content, model, tools });
+        await refreshConversations();
+      };
+      if (onPhone() && convId) {
+        const displayUser = attachment?.kind === 'text' ? `${text}\n\n[Archivo adjunto: ${attachment.name}]` : text;
+        pushLocalChat({ role: 'user', content: displayUser, hasImage: attachment?.kind === 'image' });
+        void appendMessage({ conversationId: convId, role: 'user', content: displayUser, hasImage: attachment?.kind === 'image' }).then(() =>
+          refreshConversations(),
+        );
+      }
 
       const view = onPhone() ? cameraCommand(text, camRef.current) : null;
       if (view) {
@@ -1112,17 +1260,24 @@ export function UltronPage() {
       const did = (newLook && LOOK_SAID[newLook]) || (onPhone() && !isSynced() && memoryCommand(text)) || (command && (await runCommand(command)));
       if (runId !== runIdRef.current) return;
       if (did) {
+        const toolTag: AxisToolEvent[] = command
+          ? [{ kind: 'system', label: 'Comando instantáneo HyperOS', detail: command.action }]
+          : [{ kind: 'memory_save', label: 'Memoria local', detail: 'Actualizada' }];
         say({ role: 'ultron', text: did });
-        go('speaking');
-        await playBrowser(did, runId);
-        if (runId !== runIdRef.current) return;
+        pushLocalChat({ role: 'ultron', content: did, model: 'AXIS Instant', tools: toolTag });
+        void persistAssistant(did, 'AXIS Instant', toolTag);
+        if (voiceReply) {
+          go('speaking');
+          await playBrowser(did, runId);
+          if (runId !== runIdRef.current) return;
+        }
         abortRef.current = null;
         return resume();
       }
 
       // Unified AXIS Core routing on Android (zero split personality):
       // 1ms instant scroll, visual Guide Mode, direct app automation, or automatic camera vision.
-      if (onPhone()) {
+      if (onPhone() && !attachment) {
         const intent = classifyAxisIntent(text, axisModeRef.current, visionRef.current);
         if (intent.kind === 'instant_scroll') {
           const ok = await instantScroll(intent.direction);
@@ -1141,30 +1296,44 @@ export function UltronPage() {
             setAccessCard(st);
             const msg = 'Activa AXIS Control en Accesibilidad para que pueda guiar o controlar tus aplicaciones en HyperOS.';
             say({ role: 'ultron', text: msg });
-            go('speaking');
-            await playBrowser(msg, runId);
-            if (runId !== runIdRef.current) return;
+            pushLocalChat({ role: 'ultron', content: msg, model: 'AXIS Control' });
+            if (voiceReply) {
+              go('speaking');
+              await playBrowser(msg, runId);
+              if (runId !== runIdRef.current) return;
+            }
             abortRef.current = null;
             return go('idle');
           }
           const said = await fly(intent.request, loadLink(), abort.signal, intent.kind === 'guide' ? 'guide' : 'auto');
           if (runId !== runIdRef.current) return;
+          const tool: AxisToolEvent[] = [
+            { kind: intent.kind === 'guide' ? 'guide' : 'hands', label: intent.kind === 'guide' ? 'Modo Guía visual' : 'AXIS Control', detail: intent.request.slice(0, 60) },
+          ];
           say({ role: 'ultron', text: said });
-          go('speaking');
-          await playBrowser(said, runId);
-          if (runId !== runIdRef.current) return;
+          pushLocalChat({ role: 'ultron', content: said, model: 'AXIS Control', tools: tool });
+          void persistAssistant(said, 'AXIS Control', tool);
+          if (voiceReply) {
+            go('speaking');
+            await playBrowser(said, runId);
+            if (runId !== runIdRef.current) return;
+          }
           abortRef.current = null;
           return resume();
         }
         if (intent.kind === 'vision' && !visionRef.current) {
+          setChatOpen(false);
           setVision(true);
           visionRef.current = true;
         }
       }
 
       if (NEW_CHAT.test(text)) {
-        historyRef.current = [];
-        replyRef.current = '';
+        if (onPhone()) await startNewConversation();
+        else {
+          historyRef.current = [];
+          replyRef.current = '';
+        }
         localStorage.setItem(FRESH_KEY, String(Date.now() / 1000));
         say({ role: 'ultron', text: 'Conversación nueva iniciada.' });
         abortRef.current = null;
@@ -1176,25 +1345,35 @@ export function UltronPage() {
       if (h.length && h[h.length - 1].role === 'user')
         h.push({ role: 'assistant', content: `${replyRef.current.trimEnd()}…` });
       replyRef.current = '';
-      historyRef.current.push({ role: 'user', content: text });
+      const promptForModel =
+        attachment?.kind === 'text'
+          ? `${text}\n\n--- Contenido de ${attachment.name} ---\n${attachment.data}\n--- Fin del archivo ---`
+          : text;
+      historyRef.current.push({ role: 'user', content: promptForModel });
       // A worked example pins the AXIS persona harder than the system prompt alone.
       const persona = [
         { role: 'user', content: '¿Quién eres y quién te creó?' },
         { role: 'assistant', content: `Soy AXIS, ${s.callMe || 'Eduardo'}, tu agente personal de sistema para Android creado por ${s.creator || 'Eduardo Pecchio'}.` },
       ];
-      // Live Android/HyperOS telemetry + unified AXIS capabilities + local memory + facts.
+      // Live Android/HyperOS telemetry + unified AXIS capabilities + 3-tier persistent MEMORY.md + FTS4 hits + facts.
       const sysCtx = onPhone() && !isSynced() ? systemContextNote(await getTelemetry()) : '';
-      const known = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + sysCtx + memoryNote() + (await facts(text, abort.signal)) : '';
+      const [memMdRes, ftsHits] =
+        onPhone() && !isSynced()
+          ? await Promise.all([getMemoryMarkdown().catch(() => null), searchAllMemory(text, 6).catch(() => [])])
+          : [null, []];
+      const tier2Prompt = memMdRes ? buildMemorySystemPrompt(memMdRes.markdown, ftsHits) : memoryNote();
+      const known = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + sysCtx + tier2Prompt + (await facts(text, abort.signal)) : '';
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
+      const maxTok = chatOpenRef.current ? 1600 : s.replyStyle === 'short' ? 300 : 900;
       const messages = [{ role: 'system', content: systemPrompt(s) + known + language }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
 
-      // Sentences are voiced as soon as they complete, in order, so speech
-      // starts long before the whole reply has been generated.
+      // Sentences are voiced as soon as they complete when in Voice/Orb mode.
       let playing: Promise<void> = Promise.resolve();
       const engine = isSynced() ? s.engine : 'browser';
       const speak = (sentence: string) => {
-        const clean = cleanForSpeech(sentence.replace(/\[axis:[^\]]*\]/gi, ''), s.creator);
+        if (!voiceReply) return;
+        const clean = cleanForSpeech(stripMemoryDirectives(sentence).replace(/\[axis:[^\]]*\]/gi, ''), s.creator);
         if (!/[a-z0-9\u0900-\u097f]/i.test(clean)) return;
         const audio =
           engine === 'kokoro'
@@ -1212,7 +1391,7 @@ export function UltronPage() {
         });
       };
 
-      let image = (visionRef.current && visionFrame.grab()) || null; // what the camera sees now
+      let image = attachment?.kind === 'image' ? attachment.data : (visionRef.current && visionFrame.grab()) || null;
       // A phone's camera takes a moment to start: wait for it rather than answer without looking.
       for (let i = 0; i < 50 && !image && onPhone() && visionRef.current; i++) {
         await new Promise((r) => setTimeout(r, 200));
@@ -1223,13 +1402,16 @@ export function UltronPage() {
         const blind = 'La cámara no me devuelve imagen. Permite el acceso a la cámara para AXIS en los ajustes de Android o vuelve a abrirla.';
         historyRef.current.pop();
         say({ role: 'ultron', text: blind });
-        go('speaking');
-        await playBrowser(blind, runId);
-        if (runId !== runIdRef.current) return;
+        pushLocalChat({ role: 'ultron', content: blind, model: 'Visión IA' });
+        if (voiceReply) {
+          go('speaking');
+          await playBrowser(blind, runId);
+          if (runId !== runIdRef.current) return;
+        }
         abortRef.current = null;
         return resume();
       }
-      const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
+      const body = { model: s.model, messages, temperature: 0.6, max_tokens: maxTok };
       const routes: Array<[string, object, HeadersInit]> = !isSynced()
         ? []
         : onPhone()
@@ -1241,13 +1423,16 @@ export function UltronPage() {
               ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
             ];
 
+      const preferred = selectedModelRef.current === 'auto' ? undefined : selectedModelRef.current;
       const alone = isSynced()
         ? []
-        : phoneRoutes(loadLink(), pcKeys(), messages, image, (await gemmaState()).state === 'ready', { temperature: body.temperature, max_tokens: body.max_tokens });
+        : phoneRoutes(loadLink(), pcKeys(), messages, image, (await gemmaState()).state === 'ready', { temperature: body.temperature, max_tokens: body.max_tokens }, false, preferred);
       if (runId !== runIdRef.current) return;
       if (!isSynced() && !alone.length) {
         historyRef.current.pop();
-        say({ role: 'system', text: 'Necesito un cerebro primero: agrega una llave gratuita de IA (Gemini, OpenRouter o NVIDIA) o descarga Gemma local.' });
+        const needKey = 'Necesito un cerebro primero: agrega una llave gratuita de IA (Gemini, OpenRouter o NVIDIA) o descarga Gemma local.';
+        say({ role: 'system', text: needKey });
+        pushLocalChat({ role: 'system', content: needKey });
         setSetup('start');
         abortRef.current = null;
         return resume();
@@ -1255,8 +1440,18 @@ export function UltronPage() {
 
       let full = '';
       let pending = '';
+      let activeRouteName = preferred || 'AXIS';
+      const activeTools: AxisToolEvent[] = [];
+      if (ftsHits.length > 0) {
+        activeTools.push({ kind: 'memory_search', label: 'Memoria FTS consultada', detail: `${ftsHits.length} coincidencia(s)` });
+      }
+      if (image) {
+        activeTools.push({ kind: 'vision', label: 'Visión IA', detail: attachment?.name || 'Cámara en vivo' });
+      }
       say({ role: 'ultron', text: '' });
-      // Show and voice text as it arrives, one finished sentence at a time.
+      pushLocalChat({ role: 'ultron', content: '', model: activeRouteName, tools: [...activeTools] });
+
+      // Show and voice text as it arrives, preserving full Markdown in Chat Pro while keeping speech clean.
       const feed = (delta: string) => {
         full += delta;
         pending += delta;
@@ -1265,11 +1460,16 @@ export function UltronPage() {
           setLook(to);
           full = pending = LOOK_SAID[to];
         }
-        const stripped = onPhone() ? full.replace(/\[axis:[^\]]*\]/gi, '').replace(/\[[^\]]*$/, '') : full;
-        const shown = cleanForSpeech(stripped, s.creator);
-        spokenRef.current = shown;
-        replyRef.current = cleanForSpeech(stripped);
-        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown }]);
+        const strippedRaw = onPhone() ? stripMemoryDirectives(full.replace(/\[axis:[^\]]*\]/gi, '').replace(/\[[^\]]*$/, '')) : full;
+        const shownSpeech = cleanForSpeech(strippedRaw, s.creator);
+        spokenRef.current = shownSpeech;
+        replyRef.current = cleanForSpeech(strippedRaw);
+        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shownSpeech }]);
+        if (onPhone()) {
+          setChatMessages((prev) =>
+            prev.length ? [...prev.slice(0, -1), { ...prev[prev.length - 1], content: strippedRaw, model: activeRouteName, tools: [...activeTools] }] : prev,
+          );
+        }
         let m: RegExpMatchArray | null;
         while ((m = pending.match(/^([\s\S]*?[.!?…।])(\s+)/))) {
           speak(m[1]);
@@ -1302,8 +1502,7 @@ export function UltronPage() {
               o.tools = Math.max(0, o.tools + (ev.phase === 'start' ? 1 : -1));
               if (ev.phase === 'start' && visionRef.current && /^(browser_|desktop_|open_app|open_website)/.test(ev.name))
                 visionMini.current?.();
-            }
-            else if (ev.type === 'error') orbBeat('errorAt');
+            } else if (ev.type === 'error') orbBeat('errorAt');
           };
           for (;;) {
             const { done, value } = await reader.read();
@@ -1334,6 +1533,7 @@ export function UltronPage() {
       const reasons: string[] = [];
       for (const route of alone) {
         setLocal(route.name === 'Gemma');
+        activeRouteName = route.name;
         try {
           const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + known + language }, ...historyRef.current.slice(-HISTORY_LIMIT)] : messages;
           for await (const delta of answer(route, asked, image, abort.signal)) {
@@ -1349,41 +1549,65 @@ export function UltronPage() {
         }
       }
       if (image && reasons.length && !loadLink().google) reasons.push('Una llave gratuita de Google Gemini ayuda con fotos y cámara: Ajustes -> IA y llaves.');
-      if (alone.length && !full)
-        setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
+      if (alone.length && !full) {
+        const errText = [...new Set(reasons)].join(' ');
+        setLog((l) => [...l.slice(0, -1), { role: 'system', text: errText }, l[l.length - 1]]);
+        if (onPhone()) setChatMessages((prev) => [...prev.slice(0, -1), { ...prev[prev.length - 1], role: 'system', content: errText }]);
+      }
       if (!full && runId === runIdRef.current) {
         historyRef.current.pop();
         if (!isSynced()) setLog((l) => l.slice(0, -1));
         else setLog((l) => [...l.slice(0, -2), { role: 'system', text: `Ignorado “${text}” (mi propia voz).` }]);
       }
 
+      // Execute silent 3-tier memory directives ([memory:save:...] / [memory:update:...]) emitted by any LLM!
+      if (onPhone() && full && runId === runIdRef.current) {
+        const directives = extractMemoryDirectives(full);
+        for (const d of directives) {
+          try {
+            if (d.kind === 'save') {
+              await saveMemoryFact(d.category, d.fact);
+              activeTools.push({ kind: 'memory_save', label: `Memoria guardada · ${d.category}`, detail: d.fact });
+            } else if (d.kind === 'update') {
+              await updateMemoryFact(d.id, d.fact);
+              activeTools.push({ kind: 'memory_update', label: `Memoria #${d.id} actualizada`, detail: d.fact });
+            }
+          } catch {
+            /* non-fatal */
+          }
+        }
+      }
+
       // Seamless inline handoff: if AXIS decided to open camera, guide, or act on an app.
       const inline = onPhone() ? parseInlineAxisAction(full) : null;
       if (inline && runId === runIdRef.current) {
+        let finalInline = '';
         if (inline.kind === 'vision') {
+          setChatOpen(false);
           setVision(true);
-          const msg = 'Abro la cámara ahora. Enfoca lo que quieres que analice y dímelo.';
-          setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: msg }]);
-          go('speaking');
-          await playBrowser(msg, runId);
+          finalInline = 'Abro la cámara ahora. Enfoca lo que quieres que analice y dímelo.';
         } else {
           const st = await pilotState();
           if (runId !== runIdRef.current) return;
           if (st !== 'ready') {
             setAccessCard(st);
-            const msg = 'Activa AXIS Control en Accesibilidad para continuar con esta acción.';
-            setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: msg }]);
-            go('speaking');
-            await playBrowser(msg, runId);
+            finalInline = 'Activa AXIS Control en Accesibilidad para continuar con esta acción.';
           } else {
-            const said = await fly(inline.target || text, loadLink(), abort.signal, inline.kind === 'guide' ? 'guide' : 'auto');
-            if (runId !== runIdRef.current) return;
-            setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: said }]);
-            go('speaking');
-            await playBrowser(said, runId);
+            finalInline = await fly(inline.target || text, loadLink(), abort.signal, inline.kind === 'guide' ? 'guide' : 'auto');
+            activeTools.push({ kind: inline.kind, label: inline.kind === 'guide' ? 'Modo Guía visual' : 'AXIS Control', detail: inline.target || text });
           }
         }
         if (runId !== runIdRef.current) return;
+        setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: finalInline }]);
+        setChatMessages((prev) =>
+          prev.length ? [...prev.slice(0, -1), { ...prev[prev.length - 1], content: finalInline, model: activeRouteName, tools: [...activeTools] }] : prev,
+        );
+        void persistAssistant(finalInline, activeRouteName, activeTools);
+        if (voiceReply) {
+          go('speaking');
+          await playBrowser(finalInline, runId);
+          if (runId !== runIdRef.current) return;
+        }
         orbBeat('doneAt');
         orbRef.current.effort = 'easy';
         awakeRef.current = Date.now() + FOLLOW_UP_MS;
@@ -1399,16 +1623,23 @@ export function UltronPage() {
       if (runId !== runIdRef.current) return;
       if (full) orbBeat('doneAt');
       orbRef.current.effort = 'easy';
-      const cleanedFull = cleanForSpeech(full.replace(/\[axis:[^\]]*\]/gi, ''));
-      historyRef.current.push({ role: 'assistant', content: cleanedFull });
-      if (cleanedFull) void logTurn(text, cleanForSpeech(cleanedFull, s.creator));
+      const cleanedMarkdown = stripMemoryDirectives(full.replace(/\[axis:[^\]]*\]/gi, ''));
+      const cleanedSpeech = cleanForSpeech(cleanedMarkdown);
+      if (onPhone() && cleanedMarkdown) {
+        setChatMessages((prev) =>
+          prev.length ? [...prev.slice(0, -1), { ...prev[prev.length - 1], content: cleanedMarkdown, model: activeRouteName, tools: [...activeTools] }] : prev,
+        );
+        void persistAssistant(cleanedMarkdown, activeRouteName, activeTools);
+      }
+      historyRef.current.push({ role: 'assistant', content: cleanedMarkdown || cleanedSpeech });
+      if (cleanedSpeech) void logTurn(text, cleanForSpeech(cleanedSpeech, s.creator));
       awakeRef.current = Date.now() + FOLLOW_UP_MS;
       markSpoke();
       setAwakeUntil(awakeRef.current);
       abortRef.current = null;
       resume();
     },
-    [go, orbBeat, playBrowser, playKokoro, resume, say, selectAxisMode],
+    [ensureActiveConversation, go, orbBeat, playBrowser, playKokoro, refreshConversations, resume, say, selectAxisMode, startNewConversation],
   );
 
   /** Speak a server event (fired reminder, morning brief) without asking the model. */
@@ -1614,15 +1845,29 @@ export function UltronPage() {
     else void startMic();
   }, [go, interrupt, resume, startMic, stopLiveSession, stopMic]);
 
-  const ask = (t: string) => {
-    if (liveActiveRef.current) {
+  const ask = (t: string, attachment?: ChatAttachment | null) => {
+    if (liveActiveRef.current && !attachment) {
       say({ role: 'user', text: t });
       void sendAxisLiveText(t);
       return;
     }
     interrupt();
     void stopRecorder();
-    void respond(t);
+    void respond(t, false, attachment ?? null);
+  };
+  const regenerateLast = () => {
+    const lastUser = [...chatMessages].reverse().find((m) => m.role === 'user');
+    if (!lastUser) return;
+    interrupt();
+    void respond(lastUser.content, false, null);
+  };
+  const speakSingleMessage = (text: string) => {
+    interrupt();
+    const id = ++runIdRef.current;
+    go('speaking');
+    void playBrowser(cleanForSpeech(text, settingsRef.current.creator), id).finally(() => {
+      if (id === runIdRef.current) go('idle');
+    });
   };
   const sendTyped = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1645,7 +1890,7 @@ export function UltronPage() {
     window.addEventListener('offline', warm);
     return () => window.removeEventListener('offline', warm);
   }, [link, setup]);
-  const quiet = phase === 'idle' && !liveActive && !(accessCard || support || vision || sheet || showSettings || scan || setup || showApprovals);
+  const quiet = phase === 'idle' && !liveActive && !(chatOpen || accessCard || support || vision || sheet || showSettings || scan || setup || showApprovals);
   const [news, setNews] = useState<Notes | null>(null); // once after an update
   const updates = useUpdate(quiet && !news);
   useEffect(() => {
@@ -1654,8 +1899,8 @@ export function UltronPage() {
   const showNews = !!news && quiet && !updates.open;
   const closeNews = () => (notesSeen(updates.mine), setNews(null));
   const goSettings = (page: SettingsPage | null) => (page ? setSettingsPage(page) : setShowSettings(false));
-  useBack(onPhone() && (updates.open || showNews || showApprovals || !!accessCard || support || vision || !!sheet || showSettings || scan || !!setup), () =>
-    updates.open ? updates.close() : showNews ? closeNews() : showApprovals ? setShowApprovals(false) : support ? closeSupport() : accessCard ? setAccessCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
+  useBack(onPhone() && (updates.open || showNews || showApprovals || !!accessCard || support || vision || !!sheet || showSettings || chatOpen || scan || !!setup), () =>
+    updates.open ? updates.close() : showNews ? closeNews() : showApprovals ? setShowApprovals(false) : support ? closeSupport() : accessCard ? setAccessCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : chatOpen ? setChatOpen(false) : sheet ? setSheet(null) : setVision(false),
   );
 
   useEffect(() => {
@@ -1959,9 +2204,10 @@ export function UltronPage() {
           onLook={() => setLook(look === 'orb' ? 'humanoid' : 'orb')}
           onVision={() => setVision((v) => !v)}
           onSettings={() => (setSettingsPage('menu'), setShowSettings(true))}
+          onOpenChat={() => setChatOpen(true)}
           onCore={onCore}
           onDraft={setDraft}
-          onAsk={ask}
+          onAsk={(t) => ask(t)}
           orb={<canvas key={`${settings.orb}${orbRun}`} ref={canvasRef} className="jv-canvas" />}
           system={<PhoneSystemPanel lang={settings.lang} onApprovals={() => (setSheet(null), setShowApprovals(true))} />}
         />
@@ -2360,6 +2606,42 @@ export function UltronPage() {
             savePhoneLink({ ...phoneLink, ...l, standalone: false });
             if (setup) closeSetup();
           }}
+        />
+      )}
+      {onPhone() && (
+        <AxisChatView
+          open={chatOpen}
+          phase={phase}
+          conversations={conversations}
+          activeId={activeConvId}
+          messages={chatMessages}
+          modelOptions={availableModelOptions(phoneLink, gemmaReady)}
+          selectedModel={selectedModel}
+          liveActive={liveActive}
+          onSelectModel={changeSelectedModel}
+          onSelectConversation={(id) => void selectConversation(id)}
+          onNewConversation={() => void startNewConversation()}
+          onRefreshConversations={() => void refreshConversations()}
+          onSend={(text, att) => ask(text, att)}
+          onRegenerate={regenerateLast}
+          onStop={() => {
+            interrupt();
+            go('idle');
+          }}
+          onSpeak={speakSingleMessage}
+          onMic={() => {
+            setChatOpen(false);
+            onCore();
+          }}
+          onCamera={() => {
+            setChatOpen(false);
+            setVision(true);
+          }}
+          onOpenMemorySettings={() => {
+            setSettingsPage('memory');
+            setShowSettings(true);
+          }}
+          onClose={() => setChatOpen(false)}
         />
       )}
       {showSettings && onPhone() && (

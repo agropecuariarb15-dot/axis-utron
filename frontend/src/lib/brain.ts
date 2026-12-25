@@ -116,30 +116,63 @@ export function keyOwner(key: string): Provider | null {
 /** Names of the clouds the phone can use now. */
 export const cloudNames = (link: PhoneLink, pc: AiKeys = pcKeys()): string[] => [...new Set(routes(link, pc, [], null, false).map((r) => r.name))];
 
-/** Everything that may answer, in the order to try it. Your own key wins over the PC's. Never a paid AI you didn't switch on. */
-export function routes(link: PhoneLink, pc: AiKeys, messages: Msg[], image: string | null, gemma: boolean, extra: object = {}, pilot = false): Route[] {
+export type ModelOption = { id: string; label: string; detail: string };
+
+/** Dynamic model selector options for the AXIS Pro Chat header (Open WebUI / LibreChat style). */
+export function availableModelOptions(link: PhoneLink, gemmaReady: boolean, pc: AiKeys = pcKeys()): ModelOption[] {
+  const opts: ModelOption[] = [{ id: 'auto', label: 'AXIS Auto', detail: 'Mejor modelo disponible con respaldo automático' }];
+  const addCloud = (p: Provider, label: string, detail: string) => {
+    if (link[p] || pc[p]) opts.push({ id: CLOUDS[p].name, label, detail });
+  };
+  addCloud('google', 'Google Gemini', 'Rápido, visión y contexto amplio');
+  addCloud('openrouter', 'OpenRouter', 'Nemotron 3.5 / GLM 5.3 / modelos gratis');
+  addCloud('nvidia', 'NVIDIA NIM', 'Nemotron 3.5 Lightning & Super VL');
+  addCloud('openai', 'OpenAI', 'GPT-6 Luna');
+  addCloud('claude', 'Claude', 'Claude Haiku 5.5');
+  if (link.cloudKey) opts.push({ id: 'Your AI', label: link.cloudModel || 'Otra IA', detail: 'Endpoint personalizado' });
+  if (gemmaReady) opts.push({ id: 'Gemma', label: 'Gemma 4 Local', detail: '100% offline en tu Android' });
+  return opts;
+}
+
+/** Everything that may answer, in the order to try it. Optional preferredName pins the selected model first while keeping fallbacks. */
+export function routes(
+  link: PhoneLink,
+  pc: AiKeys,
+  messages: Msg[],
+  image: string | null,
+  gemma: boolean,
+  extra: object = {},
+  pilot = false,
+  preferredName?: string,
+): Route[] {
   const cloud: Route[] = [];
   const add = (name: string, o: Other, more: object = {}) => {
     const body: Record<string, unknown> = { ...extra, ...more, model: o.model, messages: withImage(messages, image) };
     if (/^https:\/\/api\.(anthropic|openai)\.com\//.test(o.base)) {
-      // Their new models refuse a temperature, and count silent thinking as length.
       delete body.temperature;
       delete body.max_tokens;
       body.max_completion_tokens = 2000;
     }
     cloud.push({ name, key: o.key, url: `${o.base.replace(/\/+$/, '')}/chat/completions`, body });
   };
-  if (link.paid === 'other') {
+  if (link.paid === 'other' || preferredName === 'Your AI') {
     if (link.cloudKey) add('Your AI', { base: link.cloudBase, key: link.cloudKey, model: link.cloudModel });
     else if (pc.other) add('Your PC’s AI', pc.other);
   }
   const free = FREE.filter((p) => !link.off.includes(p));
-  for (const p of link.paid && link.paid !== 'other' ? [link.paid, ...free] : free) {
+  const preferredProvider = (Object.keys(CLOUDS) as Provider[]).find((p) => CLOUDS[p].name === preferredName);
+  const ordered = [
+    ...(preferredProvider ? [preferredProvider] : []),
+    ...(link.paid && link.paid !== 'other' && link.paid !== preferredProvider ? [link.paid] : []),
+    ...free.filter((p) => p !== preferredProvider && p !== link.paid),
+  ];
+  for (const p of ordered) {
     const key = link[p] || pc[p];
     const models = (pilot && CLOUDS[p].drives) || (image ? CLOUDS[p].sees : CLOUDS[p].text);
     if (key) for (const model of models) add(CLOUDS[p].name, { base: CLOUDS[p].base, key, model }, CLOUDS[p].more);
   }
   if (!gemma) return cloud;
+  if (preferredName === 'Gemma') return [{ name: 'Gemma' }, ...cloud];
   return link.gemmaFirst ? [{ name: 'Gemma' }, ...cloud] : [...cloud, { name: 'Gemma' }];
 }
 

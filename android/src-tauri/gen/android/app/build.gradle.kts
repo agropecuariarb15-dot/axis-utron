@@ -76,7 +76,8 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
     implementation("com.google.zxing:core:3.5.3")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0") // Axis Live full-duplex WebSocket (Gemini Live & OpenAI Realtime)
+    implementation("com.squareup.okhttp3:okhttp:4.12.0") // Axis Live WebSocket + Google Drive REST v3
+    implementation("androidx.work:work-runtime-ktx:2.10.0") // Background offline-first sync for Axis_AI_Memory
     // Gemma on the phone. 0.17+ needs a newer Kotlin than this project has.
     implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0")
     testImplementation("junit:junit:4.13.2")

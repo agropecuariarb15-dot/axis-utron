@@ -1,0 +1,844 @@
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import ReactMarkdown from 'react-markdown';
+import rehypeHighlight from 'rehype-highlight';
+import rehypeKatex from 'rehype-katex';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+import 'katex/dist/katex.min.css';
+import {
+  ArrowUp,
+  Brain,
+  Camera,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Cloud,
+  Copy,
+  FileText,
+  FolderDown,
+  Menu,
+  Mic,
+  Orbit,
+  Paperclip,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Square,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react';
+import type { ModelOption } from '../lib/brain';
+import {
+  deleteConversation,
+  deleteMemoryFact,
+  exportLocalBackup,
+  getDriveStatus,
+  getMemoryMarkdown,
+  listMemories,
+  saveMemoryFact,
+  saveMemoryMarkdown,
+  searchAllMemory,
+  syncDriveNow,
+  type AxisChatMessage,
+  type AxisConversation,
+  type AxisDriveStatus,
+  type AxisMemoryItem,
+  type AxisSearchHit,
+} from '../lib/axisMemory';
+
+export type ChatAttachment = {
+  kind: 'image' | 'text';
+  name: string;
+  data: string; // data URL for image, UTF-8 text snippet for document
+};
+
+type Props = {
+  open: boolean;
+  phase: 'idle' | 'listening' | 'thinking' | 'speaking';
+  conversations: AxisConversation[];
+  activeId: string | null;
+  messages: AxisChatMessage[];
+  modelOptions: ModelOption[];
+  selectedModel: string;
+  liveActive?: boolean;
+  onSelectModel: (modelId: string) => void;
+  onSelectConversation: (id: string) => void;
+  onNewConversation: () => void;
+  onRefreshConversations: () => void;
+  onSend: (text: string, attachment?: ChatAttachment | null) => void;
+  onRegenerate: () => void;
+  onStop: () => void;
+  onSpeak: (text: string) => void;
+  onMic: () => void;
+  onCamera: () => void;
+  onOpenMemorySettings: () => void;
+  onClose: () => void;
+};
+
+const STARTERS: [title: string, prompt: string][] = [
+  ['Memoria Cero Olvidos', '¿Qué recuerdas de mí y de mis proyectos actuales?'],
+  ['Código y arquitectura', 'Escríbeme un ejemplo limpio en Kotlin con corrutinas y StateFlow'],
+  ['Diagnóstico HyperOS', 'Hazme un resumen del estado actual de mi sistema Android'],
+  ['Visión por cámara', 'Mira esto con la cámara y explícame qué ves'],
+];
+
+function extractThink(raw: string): { think: string; answer: string } {
+  const m = raw.match(/^<think>([\s\S]*?)(?:<\/think>|$)([\s\S]*)$/i);
+  if (!m) return { think: '', answer: raw };
+  return { think: m[1].trim(), answer: m[2].trim() };
+}
+
+function getNodeText(node: unknown): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(getNodeText).join('');
+  if (node && typeof node === 'object' && 'props' in node) {
+    return getNodeText((node as { props?: { children?: unknown } }).props?.children);
+  }
+  return '';
+}
+
+function CodeBlock({ children, ...rest }: React.HTMLAttributes<HTMLPreElement>) {
+  const [copied, setCopied] = useState(false);
+  const first = Array.isArray(children) ? children[0] : children;
+  const cls = (first as { props?: { className?: string } })?.props?.className || '';
+  const lang = /language-([\w+-]+)/.exec(cls)?.[1] || 'código';
+  const raw = getNodeText((first as { props?: { children?: unknown } })?.props?.children).replace(/\n$/, '');
+
+  const copy = () => {
+    void navigator.clipboard?.writeText(raw).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="ac-code" dir="ltr">
+      <div className="ac-code-bar">
+        <span>{lang}</span>
+        <button type="button" onClick={copy}>
+          {copied ? <Check size={13} /> : <Copy size={13} />}
+          {copied ? 'Copiado' : 'Copiar'}
+        </button>
+      </div>
+      <pre {...rest}>{children}</pre>
+    </div>
+  );
+}
+
+function RichMessage({
+  msg,
+  isLastAssistant,
+  onSpeak,
+  onRegenerate,
+}: {
+  msg: AxisChatMessage;
+  isLastAssistant: boolean;
+  onSpeak: (text: string) => void;
+  onRegenerate: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [showThink, setShowThink] = useState(false);
+  const isUser = msg.role === 'user';
+  const isSys = msg.role === 'system';
+  const { think, answer } = useMemo(() => extractThink(msg.content), [msg.content]);
+
+  if (isSys) {
+    return <div className="ac-sys">{msg.content}</div>;
+  }
+
+  const time = msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+
+  const copyMsg = () => {
+    void navigator.clipboard?.writeText(answer || msg.content).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  if (isUser) {
+    return (
+      <div className="ac-row ac-row-user">
+        <div className="ac-bubble-user">
+          {msg.hasImage && <span className="ac-att-pill"><Camera size={12} /> Imagen adjunta</span>}
+          <p>{msg.content}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <article className="ac-row ac-row-ai">
+      <div className="ac-ai-head">
+        <span className="ac-ai-badge">AXIS</span>
+        {msg.model && <span className="ac-ai-model">{msg.model}</span>}
+        {time && <time>{time}</time>}
+      </div>
+
+      {msg.tools && msg.tools.length > 0 && (
+        <div className="ac-tools">
+          {msg.tools.map((t, idx) => (
+            <div key={idx} className="ac-tool-card">
+              <Brain size={13} aria-hidden />
+              <div>
+                <b>{t.label}</b>
+                {t.detail && <small>{t.detail}</small>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {think && (
+        <div className="ac-think">
+          <button type="button" onClick={() => setShowThink((v) => !v)}>
+            {showThink ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            Razonamiento interno
+          </button>
+          {showThink && <pre>{think}</pre>}
+        </div>
+      )}
+
+      <div className="ac-md">
+        {answer ? (
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm, remarkMath]}
+            rehypePlugins={[rehypeKatex, rehypeHighlight]}
+            components={{ pre: CodeBlock }}
+          >
+            {answer}
+          </ReactMarkdown>
+        ) : (
+          <span className="ac-typing">Pensando…</span>
+        )}
+      </div>
+
+      {answer && (
+        <div className="ac-actions">
+          <button type="button" onClick={copyMsg} aria-label="Copiar respuesta">
+            {copied ? <Check size={14} /> : <Copy size={14} />}
+            <span>{copied ? 'Copiado' : 'Copiar'}</span>
+          </button>
+          <button type="button" onClick={() => onSpeak(answer)} aria-label="Escuchar respuesta">
+            <Volume2 size={14} />
+            <span>Escuchar</span>
+          </button>
+          {isLastAssistant && (
+            <button type="button" onClick={onRegenerate} aria-label="Regenerar respuesta">
+              <RefreshCw size={14} />
+              <span>Regenerar</span>
+            </button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
+
+function groupConversations(list: AxisConversation[]): Array<[string, AxisConversation[]]> {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfYesterday = startOfToday - 86_400_000;
+  const groups: Record<string, AxisConversation[]> = { Hoy: [], Ayer: [], Anteriores: [] };
+  for (const c of list) {
+    if (c.updatedAt >= startOfToday) groups.Hoy.push(c);
+    else if (c.updatedAt >= startOfYesterday) groups.Ayer.push(c);
+    else groups.Anteriores.push(c);
+  }
+  return Object.entries(groups).filter(([, items]) => items.length > 0);
+}
+
+/**
+ * Full-screen AXIS Pro Chat UI (Open WebUI + LobeChat + LibreChat + Hermes 3-Tier Memory).
+ */
+export function AxisChatView(p: Props) {
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'chats' | 'memory'>('chats');
+  const [modelPicker, setModelPicker] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<AxisSearchHit[]>([]);
+  const [memories, setMemories] = useState<AxisMemoryItem[]>([]);
+  const [memoryMd, setMemoryMd] = useState('');
+  const [editMd, setEditMd] = useState(false);
+  const [newCat, setNewCat] = useState('Preferencias');
+  const [newFact, setNewFact] = useState('');
+  const [driveStatus, setDriveStatus] = useState<AxisDriveStatus | null>(null);
+  const [statusToast, setStatusToast] = useState('');
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const busy = p.phase === 'thinking' || p.phase === 'speaking';
+
+  useEffect(() => {
+    if (!p.open) return;
+    listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
+  }, [p.open, p.messages.length, p.messages[p.messages.length - 1]?.content]);
+
+  useEffect(() => {
+    if (!p.open) return;
+    void getDriveStatus().then(setDriveStatus).catch(() => undefined);
+  }, [p.open]);
+
+  const refreshMemoryDrawer = async () => {
+    const [mems, md, ds] = await Promise.all([listMemories(), getMemoryMarkdown(), getDriveStatus()]);
+    setMemories(mems);
+    setMemoryMd(md.markdown);
+    setDriveStatus(ds);
+  };
+
+  useEffect(() => {
+    if (drawerOpen) void refreshMemoryDrawer();
+  }, [drawerOpen, drawerTab]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setHits([]);
+      return;
+    }
+    const id = setTimeout(() => {
+      void searchAllMemory(q).then(setHits);
+    }, 180);
+    return () => clearTimeout(id);
+  }, [query]);
+
+  if (!p.open) return null;
+
+  const activeModel = p.modelOptions.find((m) => m.id === p.selectedModel) ?? p.modelOptions[0] ?? { id: 'auto', label: 'AXIS Auto', detail: '' };
+  const grouped = groupConversations(p.conversations);
+  const lastAssistantIdx = [...p.messages].map((m, idx) => (m.role !== 'user' && m.role !== 'system' ? idx : -1)).filter((i) => i >= 0).pop() ?? -1;
+
+  const notify = (msg: string) => {
+    setStatusToast(msg);
+    setTimeout(() => setStatusToast((cur) => (cur === msg ? '' : cur)), 3200);
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text && !attachment) return;
+    const prompt = text || (attachment?.kind === 'image' ? 'Analiza esta imagen en detalle.' : `Analiza este archivo (${attachment?.name}).`);
+    p.onSend(prompt, attachment);
+    setDraft('');
+    setAttachment(null);
+  };
+
+  const handleFilePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') setAttachment({ kind: 'image', name: file.name, data: reader.result });
+      };
+      reader.readAsDataURL(file);
+    } else {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setAttachment({ kind: 'text', name: file.name, data: reader.result.slice(0, 12_000) });
+        }
+      };
+      reader.readAsText(file);
+    }
+  };
+
+  const handleAddFact = async () => {
+    if (!newFact.trim()) return;
+    await saveMemoryFact(newCat.trim() || 'General', newFact.trim());
+    setNewFact('');
+    await refreshMemoryDrawer();
+    notify('Hecho guardado en MEMORY.md + índice FTS');
+  };
+
+  const handleSaveMd = async () => {
+    const res = await saveMemoryMarkdown(memoryMd);
+    setEditMd(false);
+    await refreshMemoryDrawer();
+    notify(`MEMORY.md actualizado (${res.count} hechos indexados)`);
+  };
+
+  const handleExportLocal = async () => {
+    try {
+      const res = await exportLocalBackup();
+      notify(`Exportados ${res.exported} archivos a ${res.path}`);
+    } catch (e) {
+      notify(`Error exportando: ${(e as Error).message}`);
+    }
+  };
+
+  const handleSyncDrive = async () => {
+    if (!driveStatus?.connected) {
+      setDrawerOpen(false);
+      p.onOpenMemorySettings();
+      return;
+    }
+    try {
+      const res = await syncDriveNow();
+      setDriveStatus(res);
+      notify(res.message || 'Respaldo en Google Drive completado');
+    } catch (e) {
+      notify(String((e as Error)?.message ?? e));
+    }
+  };
+
+  return (
+    <div className="ac" role="dialog" aria-modal="true" aria-label="Chat Pro de AXIS">
+      <style>{CSS}</style>
+
+      {/* Top Chat Header (Open WebUI style) */}
+      <header className="ac-top">
+        <button type="button" className="ac-ico" onClick={() => setDrawerOpen(true)} aria-label="Historial y Memoria">
+          <Menu size={21} />
+        </button>
+
+        <button type="button" className="ac-model-btn" onClick={() => setModelPicker((v) => !v)} aria-expanded={modelPicker}>
+          <Sparkles size={14} aria-hidden />
+          <span>{activeModel.label}</span>
+          <ChevronDown size={14} aria-hidden />
+        </button>
+
+        <div className="ac-top-actions">
+          <button
+            type="button"
+            className="ac-ico"
+            onClick={() => {
+              p.onNewConversation();
+              setDrawerOpen(false);
+            }}
+            aria-label="Nueva conversación"
+          >
+            <Plus size={21} />
+          </button>
+          <button
+            type="button"
+            className={`ac-ico ${driveStatus?.connected ? 'ac-drive-ok' : ''}`}
+            onClick={p.onOpenMemorySettings}
+            aria-label="Memoria Cero Olvidos y Google Drive"
+          >
+            <Cloud size={19} />
+          </button>
+          <button type="button" className="ac-ico ac-orb-btn" onClick={p.onClose} aria-label="Volver al Orbe de AXIS">
+            <Orbit size={20} />
+          </button>
+        </div>
+      </header>
+
+      {/* Dynamic Model Picker Dropdown */}
+      {modelPicker && (
+        <div className="ac-model-scrim" onClick={() => setModelPicker(false)}>
+          <div className="ac-model-menu" onClick={(e) => e.stopPropagation()} role="menu" aria-label="Elegir modelo de IA">
+            <div className="ac-model-head">
+              <b>Modelo para este chat</b>
+              <small>Cambio en caliente sin perder el hilo</small>
+            </div>
+            {p.modelOptions.map((opt) => {
+              const on = opt.id === activeModel.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  className={on ? 'on' : ''}
+                  onClick={() => {
+                    p.onSelectModel(opt.id);
+                    setModelPicker(false);
+                  }}
+                >
+                  <span>
+                    <b>{opt.label}</b>
+                    <small>{opt.detail}</small>
+                  </span>
+                  {on && <Check size={16} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {statusToast && <div className="ac-toast" role="status">{statusToast}</div>}
+
+      {/* Message Stream */}
+      <main className="ac-stream" ref={listRef}>
+        {p.messages.length === 0 ? (
+          <section className="ac-empty">
+            <div className="ac-emblem">A·X·I·S</div>
+            <h2>Chat Pro · Cero Olvidos</h2>
+            <p>
+              Memoria persistente de 3 niveles ({driveStatus?.memories ?? memories.length} hechos en <code>MEMORY.md</code> ·{' '}
+              {p.conversations.length} chats guardados).
+            </p>
+            <div className="ac-starters">
+              {STARTERS.map(([title, prompt]) => (
+                <button key={title} type="button" onClick={() => p.onSend(prompt, null)}>
+                  <b>{title}</b>
+                  <small>{prompt}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : (
+          p.messages.map((m, idx) => (
+            <RichMessage
+              key={`${m.id}-${idx}`}
+              msg={m}
+              isLastAssistant={idx === lastAssistantIdx}
+              onSpeak={p.onSpeak}
+              onRegenerate={p.onRegenerate}
+            />
+          ))
+        )}
+      </main>
+
+      {/* Pending Attachment Preview */}
+      {attachment && (
+        <div className="ac-att-bar">
+          {attachment.kind === 'image' ? (
+            <img src={attachment.data} alt={attachment.name} className="ac-att-thumb" />
+          ) : (
+            <span className="ac-att-doc"><FileText size={16} /></span>
+          )}
+          <span className="ac-att-name">{attachment.name}</span>
+          <button type="button" className="ac-att-rm" onClick={() => setAttachment(null)} aria-label="Quitar adjunto">
+            <X size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Integrated Chat Composer */}
+      <form className="ac-composer" onSubmit={handleSubmit}>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*,.txt,.md,.json,.csv,.py,.js,.ts,.tsx,.kt,.java,.html,.css,.xml,.yaml,.yml"
+          hidden
+          onChange={handleFilePick}
+        />
+        <button type="button" className="ac-c-ico" onClick={() => fileInputRef.current?.click()} aria-label="Adjuntar imagen o archivo">
+          <Paperclip size={19} />
+        </button>
+        <button type="button" className="ac-c-ico" onClick={p.onCamera} aria-label="Abrir cámara Visión IA">
+          <Camera size={19} />
+        </button>
+        <textarea
+          rows={1}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              handleSubmit(e);
+            }
+          }}
+          placeholder={p.liveActive ? 'AXIS Live activo · escribe o habla…' : 'Escribe a AXIS…'}
+          aria-label="Mensaje para AXIS"
+        />
+        {busy ? (
+          <button type="button" className="ac-send ac-stop" onClick={p.onStop} aria-label="Detener respuesta">
+            <Square size={16} fill="currentColor" />
+          </button>
+        ) : draft.trim() || attachment ? (
+          <button type="submit" className="ac-send" aria-label="Enviar mensaje">
+            <ArrowUp size={21} />
+          </button>
+        ) : (
+          <button type="button" className="ac-send" onClick={p.onMic} aria-label="Hablar con AXIS">
+            <Mic size={20} />
+          </button>
+        )}
+      </form>
+
+      {/* Slide-out Conversations & 3-Tier Memory Drawer */}
+      {drawerOpen && (
+        <div className="ac-drawer-scrim" onClick={() => setDrawerOpen(false)}>
+          <aside className="ac-drawer" onClick={(e) => e.stopPropagation()} aria-label="Conversaciones y Memoria">
+            <div className="ac-drawer-top">
+              <div>
+                <b>AXIS</b>
+                <small>Open-Axis · Memoria 3 Niveles</small>
+              </div>
+              <button type="button" className="ac-ico" onClick={() => setDrawerOpen(false)} aria-label="Cerrar menú">
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="ac-dtabs" role="tablist">
+              <button type="button" role="tab" aria-selected={drawerTab === 'chats'} onClick={() => setDrawerTab('chats')}>
+                Chats ({p.conversations.length})
+              </button>
+              <button type="button" role="tab" aria-selected={drawerTab === 'memory'} onClick={() => setDrawerTab('memory')}>
+                MEMORY.md ({memories.length})
+              </button>
+            </div>
+
+            {drawerTab === 'chats' ? (
+              <div className="ac-drawer-body">
+                <button
+                  type="button"
+                  className="ac-new-chat"
+                  onClick={() => {
+                    p.onNewConversation();
+                    setDrawerOpen(false);
+                  }}
+                >
+                  <Plus size={17} /> Nueva conversación
+                </button>
+
+                <label className="ac-search">
+                  <Search size={15} aria-hidden />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar en chats y memoria (FTS)…"
+                  />
+                  {query && (
+                    <button type="button" onClick={() => setQuery('')} aria-label="Limpiar búsqueda">
+                      <X size={14} />
+                    </button>
+                  )}
+                </label>
+
+                {query.trim().length >= 2 ? (
+                  <div className="ac-hits">
+                    {hits.length === 0 ? (
+                      <p className="ac-muted">Sin resultados en SQLite FTS.</p>
+                    ) : (
+                      hits.map((h, i) => (
+                        <button
+                          key={`${h.kind}-${h.id}-${i}`}
+                          type="button"
+                          className="ac-hit"
+                          onClick={() => {
+                            if (h.kind === 'message' && h.conversationId) {
+                              p.onSelectConversation(h.conversationId);
+                              setDrawerOpen(false);
+                            } else {
+                              setDrawerTab('memory');
+                            }
+                          }}
+                        >
+                          <b>{h.title}</b>
+                          <small>{h.snippet}</small>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                ) : (
+                  <div className="ac-conv-list">
+                    {grouped.length === 0 && <p className="ac-muted">Aún no hay conversaciones guardadas.</p>}
+                    {grouped.map(([label, items]) => (
+                      <div key={label} className="ac-group">
+                        <span className="ac-group-label">{label}</span>
+                        {items.map((c) => (
+                          <div key={c.id} className={`ac-conv ${c.id === p.activeId ? 'on' : ''}`}>
+                            <button
+                              type="button"
+                              className="ac-conv-main"
+                              onClick={() => {
+                                p.onSelectConversation(c.id);
+                                setDrawerOpen(false);
+                              }}
+                            >
+                              <b>{c.title || 'Conversación'}</b>
+                              <small>{c.lastSnippet || `${c.messageCount} mensajes`}</small>
+                            </button>
+                            <button
+                              type="button"
+                              className="ac-conv-del"
+                              aria-label="Eliminar conversación"
+                              onClick={async () => {
+                                await deleteConversation(c.id);
+                                p.onRefreshConversations();
+                              }}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="ac-drawer-body">
+                <div className="ac-mem-add">
+                  <input value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="Categoría (ej. Proyectos)" />
+                  <input value={newFact} onChange={(e) => setNewFact(e.target.value)} placeholder="Nuevo hecho permanente…" />
+                  <button type="button" onClick={() => void handleAddFact()} disabled={!newFact.trim()}>
+                    Guardar en MEMORY.md
+                  </button>
+                </div>
+
+                <div className="ac-mem-actions">
+                  <button type="button" onClick={() => setEditMd((v) => !v)}>
+                    <FileText size={14} /> {editMd ? 'Ver lista' : 'Editar MEMORY.md'}
+                  </button>
+                  <button type="button" onClick={() => void handleExportLocal()}>
+                    <FolderDown size={14} /> Respaldo local
+                  </button>
+                  <button type="button" onClick={() => void handleSyncDrive()}>
+                    <Cloud size={14} /> {driveStatus?.connected ? 'Subir Drive' : 'Conectar Drive'}
+                  </button>
+                </div>
+
+                {editMd ? (
+                  <div className="ac-md-editor">
+                    <textarea value={memoryMd} onChange={(e) => setMemoryMd(e.target.value)} rows={12} />
+                    <button type="button" className="ac-new-chat" onClick={() => void handleSaveMd()}>
+                      Guardar cambios en MEMORY.md
+                    </button>
+                  </div>
+                ) : (
+                  <div className="ac-mem-list">
+                    {memories.length === 0 && (
+                      <p className="ac-muted">
+                        AXIS guardará aquí tus preferencias, reglas y proyectos automáticamente (y puedes añadirlos arriba).
+                      </p>
+                    )}
+                    {memories.map((m) => (
+                      <div key={m.id} className="ac-mem-item">
+                        <div>
+                          <em>{m.category}</em>
+                          <span>{m.fact}</span>
+                        </div>
+                        <button
+                          type="button"
+                          aria-label="Borrar recuerdo"
+                          onClick={async () => {
+                            await deleteMemoryFact(m.id);
+                            await refreshMemoryDrawer();
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const CSS = `
+.ac{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:#070304;color:#fff4f1;
+  font-family:"Geist Variable",Roboto,system-ui,sans-serif;padding-top:max(env(safe-area-inset-top),32px);padding-bottom:max(env(safe-area-inset-bottom),12px)}
+.ac-top{display:flex;align-items:center;gap:8px;padding:6px 10px 8px;border-bottom:1px solid rgba(255,255,255,.09);background:rgba(16,6,7,.92)}
+.ac-top-actions{display:flex;align-items:center;gap:2px;margin-left:auto}
+.ac-ico{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;color:#fff4f1}
+.ac-ico:active{background:rgba(255,255,255,.1)}
+.ac-drive-ok{color:#4be08a}
+.ac-orb-btn{background:rgba(255,255,255,.08)}
+.ac-model-btn{display:inline-flex;align-items:center;gap:6px;height:36px;max-width:52vw;padding:0 12px;border:1px solid rgba(255,255,255,.14);border-radius:99px;background:rgba(255,255,255,.06);color:#fff4f1;font:500 13px "Geist Variable",sans-serif}
+.ac-model-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-model-scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding-top:max(env(safe-area-inset-top),82px)}
+.ac-model-menu{width:min(340px,90vw);display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:20px;background:#19090a;border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 50px rgba(0,0,0,.7)}
+.ac-model-head{padding:4px 8px 8px;border-bottom:1px solid rgba(255,255,255,.08)}
+.ac-model-head b{display:block;font-size:14px}.ac-model-head small{font-size:12px;color:#cdaea9}
+.ac-model-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:0;border-radius:12px;background:none;color:#fff4f1;text-align:left}
+.ac-model-menu button.on{background:color-mix(in srgb,var(--acc,#ff2a1f) 24%,rgba(255,255,255,.06))}
+.ac-model-menu button b{display:block;font-size:14px;font-weight:500}.ac-model-menu button small{display:block;font-size:12px;color:#cdaea9}
+.ac-toast{margin:8px 14px 0;padding:8px 14px;border-radius:12px;background:rgba(75,224,138,.16);border:1px solid rgba(75,224,138,.35);font-size:13px;color:#d6ffe7;text-align:center}
+.ac-stream{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:16px;padding:16px 14px 20px}
+.ac-empty{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:12px 6px}
+.ac-emblem{font:300 26px/1 "Geist Variable",sans-serif;letter-spacing:.34em;color:var(--acc,#ff2a1f)}
+.ac-empty h2{margin:0;font:500 20px/1.2 "Geist Variable",sans-serif}
+.ac-empty p{margin:0;max-width:34ch;font-size:13px;color:#cdaea9;line-height:1.5}
+.ac-empty code{padding:1px 5px;border-radius:6px;background:rgba(255,255,255,.08);font-size:12px}
+.ac-starters{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.ac-starters button{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid rgba(255,255,255,.11);border-radius:16px;background:rgba(255,255,255,.04);color:#fff4f1;text-align:left}
+.ac-starters button b{font-size:13px;font-weight:600}.ac-starters button small{font-size:12px;color:#cdaea9;line-height:1.35}
+.ac-row{display:flex;flex-direction:column;gap:6px}
+.ac-row-user{align-items:flex-end}
+.ac-bubble-user{max-width:86%;padding:11px 15px;border-radius:20px 20px 6px 20px;background:color-mix(in srgb,var(--acc,#ff2a1f) 34%,#1f090a);border:1px solid rgba(255,255,255,.1)}
+.ac-bubble-user p{margin:0;font-size:15px;line-height:1.48;white-space:pre-wrap;overflow-wrap:anywhere}
+.ac-att-pill{display:inline-flex;align-items:center;gap:5px;margin-bottom:6px;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.32);font-size:11px;color:#ffd8d0}
+.ac-sys{align-self:center;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.06);font-size:12px;color:#cdaea9;text-align:center}
+.ac-row-ai{align-items:stretch;padding:2px 2px 4px}
+.ac-ai-head{display:flex;align-items:center;gap:7px;font-size:12px;color:#cdaea9}
+.ac-ai-badge{padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--acc,#ff2a1f) 24%,transparent);color:#fff;font-weight:600;font-size:11px;letter-spacing:.08em}
+.ac-ai-model{font-size:11px;opacity:.85}
+.ac-ai-head time{margin-left:auto;font-size:11px;opacity:.7}
+.ac-tools{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0}
+.ac-tool-card{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border-radius:12px;background:rgba(75,224,138,.1);border:1px solid rgba(75,224,138,.26);font-size:12px;color:#d6ffe7}
+.ac-tool-card b{display:block;font-weight:600}.ac-tool-card small{display:block;font-size:11px;color:#a5e5c1}
+.ac-think{border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.03);overflow:hidden}
+.ac-think button{width:100%;display:flex;align-items:center;gap:6px;padding:7px 10px;border:0;background:none;color:#cdaea9;font-size:12px;text-align:left}
+.ac-think pre{margin:0;padding:8px 10px;border-top:1px solid rgba(255,255,255,.08);font-size:12px;color:#cdaea9;white-space:pre-wrap;max-height:180px;overflow:auto}
+.ac-md{font-size:15px;line-height:1.56;color:#fff4f1;overflow-wrap:anywhere}
+.ac-md p{margin:0 0 10px}.ac-md p:last-child{margin-bottom:0}
+.ac-md ul,.ac-md ol{margin:4px 0 10px;padding-left:20px}
+.ac-md li{margin:3px 0}
+.ac-md h1,.ac-md h2,.ac-md h3{margin:12px 0 6px;font-weight:600;line-height:1.3}
+.ac-md h1{font-size:19px}.ac-md h2{font-size:17px}.ac-md h3{font-size:15px}
+.ac-md code{padding:2px 5px;border-radius:6px;background:rgba(255,255,255,.1);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.ac-md blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--acc,#ff2a1f);background:rgba(255,255,255,.04);border-radius:0 10px 10px 0;color:#e6c8c3}
+.ac-md table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px;display:block;overflow-x:auto}
+.ac-md th,.ac-md td{padding:6px 9px;border:1px solid rgba(255,255,255,.14);text-align:left}
+.ac-md th{background:rgba(255,255,255,.08)}
+.ac-code{margin:10px 0;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:#0f090a;overflow:hidden}
+.ac-code-bar{display:flex;align-items:center;justify-content:space-between;padding:6px 10px;background:rgba(255,255,255,.06);font-size:11px;color:#cdaea9}
+.ac-code-bar button{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:0;border-radius:8px;background:rgba(255,255,255,.08);color:#fff4f1;font-size:11px}
+.ac-code pre{margin:0;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.45}
+.ac-code pre code{padding:0;background:none}
+.ac-typing{color:#cdaea9;font-style:italic}
+.ac-actions{display:flex;align-items:center;gap:6px;margin-top:4px}
+.ac-actions button{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid rgba(255,255,255,.1);border-radius:99px;background:rgba(255,255,255,.04);color:#cdaea9;font-size:12px}
+.ac-actions button:active{background:rgba(255,255,255,.12);color:#fff}
+.ac-att-bar{display:flex;align-items:center;gap:10px;margin:0 12px 6px;padding:7px 10px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.ac-att-thumb{width:38px;height:38px;border-radius:8px;object-fit:cover}
+.ac-att-doc{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:rgba(255,255,255,.1)}
+.ac-att-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.ac-att-rm{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff}
+.ac-composer{display:flex;align-items:flex-end;gap:6px;margin:0 10px;padding:6px 7px;border-radius:26px;background:#160809;border:1px solid rgba(255,255,255,.14)}
+.ac-c-ico{flex:none;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:none;color:#cdaea9}
+.ac-composer textarea{flex:1;min-width:0;max-height:120px;padding:10px 4px;border:0;background:none;color:#fff4f1;font:400 15px/1.35 "Geist Variable",sans-serif;resize:none;outline:none}
+.ac-composer textarea::placeholder{color:#a88782}
+.ac-send{flex:none;display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:linear-gradient(145deg,var(--acc,#ff2a1f),#b91616);color:#fff}
+.ac-stop{border-radius:14px}
+.ac-drawer-scrim{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.62);display:flex}
+.ac-drawer{width:min(330px,86vw);height:100%;display:flex;flex-direction:column;background:#110506;border-right:1px solid rgba(255,255,255,.12);padding:max(env(safe-area-inset-top),34px) 12px max(env(safe-area-inset-bottom),16px)}
+.ac-drawer-top{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 10px}
+.ac-drawer-top b{display:block;font-size:16px;letter-spacing:.22em}.ac-drawer-top small{font-size:11px;color:#cdaea9}
+.ac-dtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:rgba(255,255,255,.06);margin-bottom:10px}
+.ac-dtabs button{height:34px;border:0;border-radius:10px;background:none;color:#cdaea9;font:500 12px "Geist Variable",sans-serif}
+.ac-dtabs button[aria-selected=true]{background:#fff4f1;color:#1a0505}
+.ac-drawer-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.ac-new-chat{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:0;border-radius:14px;background:#fff4f1;color:#1a0505;font:600 14px "Geist Variable",sans-serif}
+.ac-search{display:flex;align-items:center;gap:8px;padding:0 12px;height:40px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#cdaea9}
+.ac-search input{flex:1;min-width:0;border:0;background:none;color:#fff4f1;font-size:13px;outline:none}
+.ac-search button{border:0;background:none;color:#cdaea9;padding:0}
+.ac-group{display:flex;flex-direction:column;gap:5px}
+.ac-group-label{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#a88782;padding:4px 4px 0}
+.ac-conv{display:flex;align-items:center;gap:4px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid transparent}
+.ac-conv.on{background:color-mix(in srgb,var(--acc,#ff2a1f) 18%,rgba(255,255,255,.05));border-color:color-mix(in srgb,var(--acc,#ff2a1f) 45%,transparent)}
+.ac-conv-main{flex:1;min-width:0;padding:9px 10px;border:0;background:none;color:#fff4f1;text-align:left}
+.ac-conv-main b{display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-conv-main small{display:block;font-size:11px;color:#cdaea9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
+.ac-conv-del{flex:none;width:34px;height:34px;display:grid;place-items:center;border:0;background:none;color:#cdaea9}
+.ac-hits{display:flex;flex-direction:column;gap:6px}
+.ac-hit{padding:9px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#fff4f1;text-align:left}
+.ac-hit b{display:block;font-size:12px;color:#ff9a5a}.ac-hit small{display:block;font-size:12px;color:#e6d0cc;margin-top:2px}
+.ac-mem-add{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.ac-mem-add input{height:38px;padding:0 10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0c0405;color:#fff4f1;font-size:13px}
+.ac-mem-add button{height:38px;border:0;border-radius:10px;background:var(--acc,#ff2a1f);color:#fff;font:600 13px "Geist Variable",sans-serif}
+.ac-mem-add button:disabled{opacity:.45}
+.ac-mem-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.ac-mem-actions button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.04);color:#fff4f1;font-size:11px}
+.ac-md-editor{display:flex;flex-direction:column;gap:8px}
+.ac-md-editor textarea{width:100%;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#090405;color:#fff4f1;font-family:ui-monospace,monospace;font-size:12px;line-height:1.45}
+.ac-mem-list{display:flex;flex-direction:column;gap:6px}
+.ac-mem-item{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.ac-mem-item div{flex:1;min-width:0}.ac-mem-item em{display:block;font-style:normal;font-size:11px;color:#ff9a5a;font-weight:600}.ac-mem-item span{display:block;font-size:13px;line-height:1.4;margin-top:2px}
+.ac-mem-item button{flex:none;border:0;background:none;color:#cdaea9;padding:4px}
+.ac-muted{font-size:13px;color:#a88782;text-align:center;padding:12px 6px}
+`;
