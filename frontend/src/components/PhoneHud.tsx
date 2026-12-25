@@ -134,9 +134,6 @@ export function PhoneHud(p: {
         <button type="button" className={p.axisMode === 'auto' ? 'on' : ''} onClick={() => p.onMode('auto')}>
           <Sparkles size={13} /> Auto
         </button>
-        <button type="button" className={p.axisMode === 'guide' ? 'on' : ''} onClick={() => p.onMode('guide')}>
-          <Compass size={13} /> Guía
-        </button>
         <button type="button" className={p.axisMode === 'live' ? 'on live' : ''} onClick={() => p.onMode('live')}>
           <Radio size={13} /> Live
         </button>

@@ -2661,69 +2661,26 @@ export function UltronPage() {
       )}
       {showIntro && onPhone() && <DragonflyIntro onDone={() => setShowIntro(false)} />}
       {onPhone() && !showIntro && !chatOpen && (
-        <div
+        <button
+          type="button"
+          onClick={() => setInternetEnabled(!internetOnline)}
+          aria-label={internetOnline ? 'Internet conectado: tocar para desconectar' : 'Internet desconectado: tocar para conectar'}
+          title={internetOnline ? 'Online' : 'Offline'}
           style={{
             position: 'fixed',
-            top: 'max(env(safe-area-inset-top), 34px)',
-            left: '50%',
-            transform: 'translateX(-50%)',
+            top: 'max(env(safe-area-inset-top), 14px)',
+            right: 12,
             zIndex: 12,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '5px 10px',
-            borderRadius: 99,
-            background: 'rgba(10, 16, 25, 0.82)',
-            border: `1px solid ${internetOnline ? 'rgba(36,214,118,0.5)' : 'rgba(255,64,64,0.55)'}`,
-            backdropFilter: 'blur(10px)',
-            boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+            width: 18,
+            height: 18,
+            borderRadius: '50%',
+            padding: 0,
+            border: '2px solid rgba(255,255,255,0.28)',
+            background: internetOnline ? '#24d676' : '#ff4040',
+            boxShadow: internetOnline ? '0 0 10px #24d676' : '0 0 10px #ff4040',
+            cursor: 'pointer',
           }}
-        >
-          <button
-            type="button"
-            onClick={() => setInternetEnabled(!internetOnline)}
-            aria-label={internetOnline ? 'Internet conectado: tocar para desconectar' : 'Internet desconectado: tocar para conectar'}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              border: 0,
-              background: 'none',
-              color: '#f2f8fc',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              padding: '2px 4px',
-            }}
-          >
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: '50%',
-                background: internetOnline ? '#24d676' : '#ff4040',
-                boxShadow: internetOnline ? '0 0 10px #24d676' : '0 0 10px #ff4040',
-              }}
-            />
-            {internetOnline ? 'Online' : 'Offline'}
-          </button>
-          <span style={{ width: 1, height: 14, background: 'rgba(255,255,255,0.16)' }} />
-          <button
-            type="button"
-            onClick={() => setControlOpen(true)}
-            style={{
-              border: 0,
-              background: 'none',
-              color: '#7de2f0',
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: 'pointer',
-              padding: '2px 4px',
-            }}
-          >
-            Control
-          </button>
-        </div>
+        />
       )}
       {onPhone() && (
         <AxisControlCenter

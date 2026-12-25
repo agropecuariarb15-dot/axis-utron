@@ -10,9 +10,9 @@ import { visionFrame } from './VisionMode';
  */
 type Side = 'back' | 'front';
 const ASKS: [string, string][] = [
-  ['What is this?', 'What is this?'],
-  ['Translate', 'Translate the text you see into my language, and say which language it was.'],
-  ['Calories', 'Estimate the calories in this food, item by item, with a total.'],
+  ['¿Qué es esto?', '¿Qué es esto? Explícamelo en español de forma clara y breve.'],
+  ['Traducir', 'Traduce al español el texto que ves e indica qué idioma era.'],
+  ['Calorías', 'Estima las calorías de esta comida, elemento por elemento, con un total.'],
   ['Fix my plant', 'Look at this plant. Which pest, disease or problem do you see, and how do I fix it?'],
 ];
 const BOTH_FAILED = 'This phone can’t run both cameras at once, so I’m using the back one.';

@@ -6,6 +6,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.0.1',
+    items: [
+      ['Puntito verde/rojo discreto en esquina', 'Se eliminó la píldora flotante que tapaba los iconos del encabezado y de la cámara; ahora es solo un botón de punto verde/rojo sin texto.'],
+      ['Única voz fluida de hombre (AXIS Natural)', 'Se limpió la librería de voces para dejar una sola voz masculina natural y fluida del modelo, sin efectos robóticos.'],
+      ['Barra principal limpia (Auto y Live)', 'Se quitó el botón Guía de la pantalla principal para una interfaz más limpia y directa.'],
+      ['Cámara Visión IA en español', 'Los botones rápidos de la cámara ahora están en español (¿Qué es esto?, Traducir, Calorías).'],
+    ],
+  },
+  {
     version: '2.0.0',
     items: [
       ['Nueva intro oficial de dragonFly Systems', 'Pantalla de entrada animada con el nuevo logo de dragonFly Systems (Eduardo Pecchio · Solo para Android) que se abre al instante o al tocar.'],
