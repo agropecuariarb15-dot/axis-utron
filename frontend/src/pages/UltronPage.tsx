@@ -29,6 +29,9 @@ import { PhoneVision } from '../components/PhoneVision';
 import { PhoneSystemPanel } from '../components/PhoneSystemPanel';
 import { AXIS_APPROVED_KEY, AxisApprovalWizard } from '../components/AxisApprovalWizard';
 import { AxisChatView, type ChatAttachment } from '../components/AxisChatView';
+import { DragonflyIntro } from '../components/DragonflyIntro';
+import { AxisControlCenter } from '../components/AxisControlCenter';
+import { isInternetEnabled, setInternetEnabled } from '../lib/axisControlCenter';
 import { AXIS_CAPABILITIES_NOTE, classifyAxisIntent, parseInlineAxisAction, type AxisMode } from '../lib/axisCore';
 import { axisLiveStatus, pickLiveCredentials, sendAxisLiveText, startAxisLive, stopAxisLive } from '../lib/axisLive';
 import {
@@ -319,10 +322,16 @@ export function UltronPage() {
     onPhone() || localStorage.getItem('ultron.toured') ? null : 0,
   );
   const tourRef = useRef(tour);
-  // Phone, first run: Axis HyperOS 4.0 approval wizard opens first, then brain setup if needed.
-  const [showApprovals, setShowApprovals] = useState<boolean>(() =>
-    onPhone() && !localStorage.getItem(AXIS_APPROVED_KEY),
-  );
+  // AXIS v2.0.0: dragonFly Systems intro + unified Control Center + Green/Red Internet bulb.
+  const [showIntro, setShowIntro] = useState<boolean>(() => onPhone());
+  const [controlOpen, setControlOpen] = useState(false);
+  const [internetOnline, setInternetOnline] = useState<boolean>(() => isInternetEnabled());
+  useEffect(() => {
+    const onNet = (ev: Event) => setInternetOnline(Boolean((ev as CustomEvent).detail));
+    window.addEventListener('axis:internet-changed', onNet);
+    return () => window.removeEventListener('axis:internet-changed', onNet);
+  }, []);
+  const [showApprovals, setShowApprovals] = useState<boolean>(false);
   // Phone, first run: choose what answers. Asked again only when nothing can.
   const [setup, setSetup] = useState<SetupStep | null>(() =>
     onPhone() && !localStorage.getItem('ultron.setup') && !loadLink().address && !cloudNames(loadLink()).length ? 'start' : null,
@@ -2649,6 +2658,86 @@ export function UltronPage() {
             </p>
           </section>
         </div>
+      )}
+      {showIntro && onPhone() && <DragonflyIntro onDone={() => setShowIntro(false)} />}
+      {onPhone() && !showIntro && !chatOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 'max(env(safe-area-inset-top), 34px)',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 12,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '5px 10px',
+            borderRadius: 99,
+            background: 'rgba(10, 16, 25, 0.82)',
+            border: `1px solid ${internetOnline ? 'rgba(36,214,118,0.5)' : 'rgba(255,64,64,0.55)'}`,
+            backdropFilter: 'blur(10px)',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => setInternetEnabled(!internetOnline)}
+            aria-label={internetOnline ? 'Internet conectado: tocar para desconectar' : 'Internet desconectado: tocar para conectar'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              border: 0,
+              background: 'none',
+              color: '#f2f8fc',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              padding: '2px 4px',
+            }}
+          >
+            <span
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: '50%',
+                background: internetOnline ? '#24d676' : '#ff4040',
+                boxShadow: internetOnline ? '0 0 10px #24d676' : '0 0 10px #ff4040',
+              }}
+            />
+            {internetOnline ? 'Online' : 'Offline'}
+          </button>
+          <span style={{ width: 1, height: 14, background: 'rgba(255,255,255,0.16)' }} />
+          <button
+            type="button"
+            onClick={() => setControlOpen(true)}
+            style={{
+              border: 0,
+              background: 'none',
+              color: '#7de2f0',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+              padding: '2px 4px',
+            }}
+          >
+            Control
+          </button>
+        </div>
+      )}
+      {onPhone() && (
+        <AxisControlCenter
+          open={controlOpen}
+          onClose={() => setControlOpen(false)}
+          onOpenMemory={() => {
+            setSettingsPage('memory');
+            setShowSettings(true);
+          }}
+          onOpenVoice={() => {
+            setSettingsPage('voice');
+            setShowSettings(true);
+          }}
+        />
       )}
       {showApprovals && onPhone() && (
         <AxisApprovalWizard

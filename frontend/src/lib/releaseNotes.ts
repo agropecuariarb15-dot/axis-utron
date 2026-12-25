@@ -6,6 +6,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.0.0',
+    items: [
+      ['Nueva intro oficial de dragonFly Systems', 'Pantalla de entrada animada con el nuevo logo de dragonFly Systems (Eduardo Pecchio · Solo para Android) que se abre al instante o al tocar.'],
+      ['Centro de Control unificado', 'Reemplaza el asistente largo de HyperOS por una sola vista limpia con bombillo global de Internet, carpeta de archivos del usuario, voz nativa AXIS Live, seguridad HITL y accesos directos bajo demanda.'],
+      ['Bombillo Verde / Rojo de Internet', 'Control maestro Online / Offline visible en la pantalla principal: verde permite nube, Google Workspace y búsqueda web; rojo mantiene todo en modo local privado.'],
+      ['Acceso fácil a Google Workspace', 'Tarjeta unificada con acceso rápido a Drive, Gmail, Calendar, Docs, Sheets y Slides, protegida automáticamente por el bombillo de Internet.'],
+    ],
+  },
+  {
     version: '1.6.1',
     items: [
       ['Guía amigable de permisos en HyperOS 4.0', 'Los pasos 1 y 2 ahora explican claramente qué buscar en Info. de la aplicación y en Accesibilidad (pestaña General → Apps descargadas → AXIS Control) sin confundirte con TalkBack ni otros botones.'],
