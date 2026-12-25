@@ -59,12 +59,23 @@ fn update<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
-/// Personal Android System Agent & Xiaomi HyperOS 4.0 controller (telemetry, controls, deep links, app manager).
+/// Personal Android System Agent & Xiaomi HyperOS 4.0 controller (telemetry, controls, deep links, app manager, Axis Doctor).
 fn system_agent<R: Runtime>() -> TauriPlugin<R> {
     Builder::new("ultronsystem")
         .setup(|_app, _api| {
             #[cfg(target_os = "android")]
             _api.register_android_plugin("com.ultron.phone", "SystemAgentPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
+/// AXIS Live: native full-duplex realistic voice WebSocket (Gemini Live & OpenAI Realtime) with live Android tool calling.
+fn axis_live<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("axislive")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "AxisLivePlugin")?;
             Ok(())
         })
         .build()
@@ -79,6 +90,8 @@ pub fn run() {
         .plugin(command())
         .plugin(update())
         .plugin(system_agent())
+        .plugin(axis_live())
         .run(tauri::generate_context!())
-        .expect("error while running Ultron");
+        .expect("error while running AXIS");
 }
+

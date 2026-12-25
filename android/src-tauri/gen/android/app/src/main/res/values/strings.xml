@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">"Axis Utron"</string>
-    <string name="main_activity_title">"Axis Utron"</string>
-    <string name="pilot_name">Ultron Pilot</string>
-    <string name="tile_name">Ultron Agent</string>
-    <string name="pilot_about">Lets Ultron read the screen, tap and type for you, only while it does something you asked for in Ultron. The words on the screen then go to the AI you chose. It asks before sending, buying or deleting, never types passwords, and stays out of banking apps. Stop it with the STOP button.</string>
+    <string name="app_name">AXIS</string>
+    <string name="main_activity_title">AXIS</string>
+    <string name="pilot_name">AXIS Control</string>
+    <string name="tile_name">AXIS</string>
+    <string name="pilot_about">Permite a AXIS leer la pantalla, guiarte visualmente y operar tus apps cuando se lo pides. Nunca escribe contraseñas ni entra a apps bancarias o gestores de claves. Detenlo en cualquier momento con STOP o pulsando Volumen Abajo dos veces.</string>
 </resources>

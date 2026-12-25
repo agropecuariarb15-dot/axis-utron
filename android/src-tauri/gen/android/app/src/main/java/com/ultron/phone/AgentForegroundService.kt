@@ -55,10 +55,10 @@ class AgentForegroundService : Service() {
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
         val ch = NotificationChannel(
             CHANNEL_ID,
-            "Ultron System Agent",
+            "AXIS System Agent",
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Keeps Ultron Personal Android Agent active on HyperOS 4.0"
+            description = "Mantiene activo el agente personal AXIS en Android y HyperOS 4.0"
             setShowBadge(false)
         }
         nm.createNotificationChannel(ch)
@@ -85,16 +85,16 @@ class AgentForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val pilotStatus = if (PilotService.on != null) "Pilot Ready" else "Agent Standby"
+        val axisStatus = if (PilotService.on != null) "Control total activo" else "Agente en espera"
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Ultron Agent Active")
-            .setContentText("$pilotStatus · Tap to command your Android system")
+            .setContentTitle("AXIS activo")
+            .setContentText("$axisStatus · Toca para abrir AXIS")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openPi)
-            .addAction(0, "Open HUD", openPi)
-            .addAction(0, "Stop", stopPi)
+            .addAction(0, "Abrir AXIS", openPi)
+            .addAction(0, "Detener", stopPi)
             .build()
     }
 

@@ -29,7 +29,7 @@ fn main() {
                     "vaultset",
                 ]),
             )
-            .plugin("ultronpilot", plugin(&["state", "allow", "fly", "halt"]))
+            .plugin("ultronpilot", plugin(&["state", "allow", "fly", "halt", "clearGuide", "instantScroll"]))
             .plugin("ultroncommand", plugin(&["run", "lookup"]))
             .plugin("ultronupdate", plugin(&["state", "get", "install"]))
             .plugin(
@@ -37,6 +37,7 @@ fn main() {
                 plugin(&[
                     "telemetry",
                     "control",
+                    "doctor",
                     "requestCorePermissions",
                     "startAgentService",
                     "stopAgentService",
@@ -46,7 +47,9 @@ fn main() {
                     "listNotifications",
                     "dismissNotification",
                 ]),
-            ),
+            )
+            .plugin("axislive", plugin(&["start", "stop", "status", "sendText"])),
     )
     .expect("tauri build");
 }
+

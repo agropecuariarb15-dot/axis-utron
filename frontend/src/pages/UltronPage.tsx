@@ -20,44 +20,41 @@ import { PhoneSettings, pageBefore, WhatsNew, type SettingsPage } from '../compo
 import { UpdateSheet, useUpdate } from '../components/PhoneUpdate';
 import { LinkQr, PhoneScan } from '../components/PhoneLink';
 import { PhoneSetup, type SetupStep } from '../components/PhoneSetup';
-import { answer, cloudNames, forgetPcKeys, gemmaState, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
+import { answer, cloudNames, gemmaState, pcKeys, routes as phoneRoutes, warmGemma, why } from '../lib/brain';
 import { hydrateVault } from '../lib/vault';
 import { parseCommand, runCommand } from '../lib/commands';
-import { fly, pilotState } from '../lib/pilot';
-import { facts, HANDS_NOTE, memoryCommand, memoryNote } from '../lib/skills';
+import { fly, instantScroll, pilotState } from '../lib/pilot';
+import { facts, memoryCommand, memoryNote } from '../lib/skills';
 import { PhoneVision } from '../components/PhoneVision';
 import { PhoneSystemPanel } from '../components/PhoneSystemPanel';
 import { AXIS_APPROVED_KEY, AxisApprovalWizard } from '../components/AxisApprovalWizard';
+import { AXIS_CAPABILITIES_NOTE, classifyAxisIntent, parseInlineAxisAction, type AxisMode } from '../lib/axisCore';
+import { axisLiveStatus, pickLiveCredentials, sendAxisLiveText, startAxisLive, stopAxisLive } from '../lib/axisLive';
 import { getTelemetry, systemContextNote } from '../lib/systemAgent';
 import { resolveVoiceProfile, type AiVoiceProfileId } from '../lib/voiceLibrary';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
 
 /**
- * Ultron voice mode — a holographic HUD around a reactive core.
- * Loop: listen (browser VAD) -> transcribe -> stream reply (OmniRoute cloud
- * combo, local model as backup) -> speak sentence by sentence -> listen.
- * Rings are SVG rotated by CSS (GPU, crisp at any DPI); the core is the v3
- * neural orb (WebGL, lib/neuralOrb.ts), with the classic canvas web as fallback.
+ * AXIS (Open-Axis) — Unified Android Personal AI System Agent by Eduardo Pecchio.
  */
 
-const REPO = 'github.com/codeWithNitish01/OpenUltron';
-// Tips: UPI in India, USDT (ERC-20) everywhere else. The UPI QR only, not its ID (a phone number).
+const REPO = 'Open-Axis · Solo para Android';
 const USDT = '0x0FCC9898c5b9a3AC2961a05bAcd983405F3Bc584';
-const CUPS = ['coffee', 'chai', 'tea', 'café', 'Kaffee', 'té', 'चाय']; // one cup, every language
+const CUPS = ['coffee', 'chai', 'tea', 'café', 'Kaffee', 'té', 'चाय'];
 
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Look = 'orb' | 'humanoid';
 type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
 
 const ACCENTS = {
-  ultron: { label: 'Ultron red', c: '#ff2a1f' },
-  neon: { label: 'Neon blue', c: '#2f9bff' },
-  arc: { label: 'Arc cyan', c: '#3ee6ff' },
-  crimson: { label: 'Crimson', c: '#ff4d5e' },
-  gold: { label: 'Gold', c: '#ffc247' },
-  emerald: { label: 'Emerald', c: '#3dffa8' },
-  violet: { label: 'Violet', c: '#b388ff' },
+  ultron: { label: 'AXIS rojo', c: '#ff2a1f' },
+  neon: { label: 'Azul neón', c: '#2f9bff' },
+  arc: { label: 'Cian arco', c: '#3ee6ff' },
+  crimson: { label: 'Carmesí', c: '#ff4d5e' },
+  gold: { label: 'Dorado', c: '#ffc247' },
+  emerald: { label: 'Esmeralda', c: '#3dffa8' },
+  violet: { label: 'Violeta', c: '#b388ff' },
 } as const;
 type Accent = keyof typeof ACCENTS;
 
@@ -72,50 +69,49 @@ const KOKORO_VOICES = [
   ['af_bella', 'Bella — American female'],
 ] as const;
 
-/** "bm_george": the second letter says male or female. Android's own voice follows it. */
 const isMaleVoice = (id: string) => id[1] === 'm';
 
 export type Settings = {
   accent: Accent;
-  ears: 'browser' | 'whisper'; // browser = Edge/Chrome cloud recognition, live + fast
+  ears: 'browser' | 'whisper';
   lang: 'es-419' | 'es-ES' | 'en-IN' | 'en-GB' | 'en-US' | 'hi-IN' | 'pt-BR';
   engine: 'ultron' | 'browser' | 'kokoro';
-  ultronFx?: number; // 0 = clean, 1 = Ultron metallic default, 1.6 = heavy metallic mask
-  voiceProfile?: AiVoiceProfileId; // Modern AI Voice Library preset
-  nativeVoice?: string; // Optional explicit Android/Google HD device voice name
-  cloudTts?: boolean; // Optional OpenAI 24kHz PCM neural voice streaming when OpenAI key exists
-  browserVoice: string; // '' = best British voice available
+  ultronFx?: number;
+  voiceProfile?: AiVoiceProfileId;
+  nativeVoice?: string;
+  cloudTts?: boolean;
+  browserVoice: string;
   kokoroVoice: string;
   rate: number;
   model: 'ultron-free' | 'qwen3.5:2b';
   replyStyle: 'short' | 'detailed';
   callMe: string;
-  creator: string; // used only on this PC, never sent to the cloud model
-  autoListen: boolean; // start listening automatically without pressing Space
+  creator: string;
+  autoListen: boolean;
   wakeWord: boolean;
-  sensitivity: number; // 1 (noisy room) .. 5 (quiet room)
-  pauseMs: number; // silence that ends your sentence
-  bargeIn: boolean; // talking while Ultron speaks interrupts it
-  look: Look; // phone: what Ultron opens with; by voice or the button it changes until you close it
-  orb: 'neural' | 'classic'; // neural = v3 particle orb (WebGL), classic = filament web
+  sensitivity: number;
+  pauseMs: number;
+  bargeIn: boolean;
+  look: Look;
+  orb: 'neural' | 'classic';
 };
 
 const DEFAULTS: Settings = {
   accent: 'ultron',
   ears: 'browser',
-  lang: 'en-IN',
-  engine: 'ultron',
-  ultronFx: 1,
-  voiceProfile: 'ultron_neural',
+  lang: 'es-419',
+  engine: 'browser',
+  ultronFx: 0,
+  voiceProfile: 'axis_natural',
   nativeVoice: '',
-  cloudTts: false,
+  cloudTts: true,
   browserVoice: '',
   kokoroVoice: 'bm_george',
-  rate: 1.05,
+  rate: 1.04,
   model: 'ultron-free',
   replyStyle: 'short',
-  callMe: 'sir',
-  creator: '',
+  callMe: 'Eduardo',
+  creator: 'Eduardo Pecchio',
   autoListen: false,
   wakeWord: false,
   sensitivity: 3,
@@ -130,19 +126,15 @@ const ONSET_MS = 120;
 const MAX_UTTERANCE_MS = 20000;
 const IDLE_RECORDER_RESET_MS = 12000;
 const HISTORY_LIMIT = 12;
-const FRESH_KEY = 'ultron.freshFrom'; // history before this (unix s) isn't sent to the model
-const NEW_CHAT = /^\W*(ultron\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(ultron\W+)?forget (this|our) (conversation|chat)\W*$/i;
-const FOLLOW_UP_MS = 30000; // wake word needed again after 30 s of quiet
-// Saying just one of these while Ultron talks stops it, with no reply.
+const FRESH_KEY = 'ultron.freshFrom';
+const NEW_CHAT = /^\W*(axis\W+)?(start (a )?)?(new|fresh) (conversation|chat)\W*$|^\W*(axis\W+)?(nueva conversaci[oó]n|nuevo chat|olvida esta conversaci[oó]n|forget (this|our) (conversation|chat))\W*$/i;
+const FOLLOW_UP_MS = 30000;
 const LEARN_VOICE = /\b(learn|train on|record|set up|remember) my voice\b/i;
-const STOP_WORDS = /^\s*(ok(ay)?\s+)?((ultron|ultron)\s+)?(stop|wait|hold on|enough|shut up|quiet|ruko|bas|chup|para|detente|silencio)\b[\s.!,]*(ultron|ultron|please|por favor)?[\s.!]*$/i;
+const STOP_WORDS = /^\s*(ok(ay)?\s+)?((axis)\s+)?(stop|wait|hold on|enough|shut up|quiet|ruko|bas|chup|para|detente|silencio|calla)\b[\s.!,]*(axis|please|por favor)?[\s.!]*$/i;
 const THRESHOLDS = [0.035, 0.026, 0.018, 0.012, 0.008];
 
 type Ring = { buf: Float32Array; pos: number; rate: number; stop: () => void };
 
-/** Ask the server whether samples [from, to) of the ring are the owner talking.
- * Raw 16-bit PCM, no encoding: the check takes ~0.3 s. Fails open. Short clips go
- * to the server too: it refuses them while a yes is pending. */
 async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<Verdict> {
   const n = Math.min(Math.max(0, Math.floor(to - from)), ring.buf.length);
   const pcm = new Int16Array(n);
@@ -156,77 +148,70 @@ async function isOwnerVoice(ring: Ring, from: number, to: number): Promise<Verdi
 function loadSettings(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem('ultron.settings') || '{}');
-    // Ultron -> Ultron: move old saved settings onto Ultron's voice and colour once.
-    if (saved.ultron !== 2) Object.assign(saved, { ultron: 2, engine: 'ultron', accent: 'ultron' });
-    // An older build saved the humanoid as an orb style; it is a separate look now.
-    if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
-    // Phone, once: everyone starts with the neural orb, then chooses their own default in Settings.
-    if (onPhone() && !saved.look) Object.assign(saved, { look: 'orb', orb: 'neural' });
-    if (onPhone() && !saved.lang && typeof navigator !== 'undefined' && /^es/i.test(navigator.language)) {
-      saved.lang = 'es-419';
+    if (saved.axisVer !== 4) {
+      Object.assign(saved, {
+        axisVer: 4,
+        voiceProfile: 'axis_natural',
+        creator: saved.creator || 'Eduardo Pecchio',
+        callMe: saved.callMe && saved.callMe !== 'sir' ? saved.callMe : 'Eduardo',
+      });
     }
+    if (saved.orb !== 'neural' && saved.orb !== 'classic') delete saved.orb;
+    if (onPhone() && !saved.look) Object.assign(saved, { look: 'orb', orb: 'neural' });
+    if (onPhone() && !saved.lang) saved.lang = 'es-419';
     return { ...DEFAULTS, ...saved };
   } catch {
     return DEFAULTS;
   }
 }
 
-/** brief: for Gemma on the phone, which reads its rules slowly and has no PC setup to explain. */
+/** Unified AXIS system prompt (Open-Axis · Solo para Android · Eduardo Pecchio). */
 function systemPrompt(s: Settings, brief = false): string {
   const isEs = s.lang === 'es-419' || s.lang === 'es-ES';
-  const callUser = isEs && s.callMe.toLowerCase() === 'sir' ? 'señor' : s.callMe;
+  const callUser = s.callMe || (isEs ? 'Eduardo' : 'sir');
+  const creatorName = s.creator || 'Eduardo Pecchio';
   const length =
     s.replyStyle === 'short'
-      ? 'Reply in one to three short spoken sentences.'
-      : 'Reply thoroughly but conversationally, in short spoken sentences.';
+      ? 'Responde en 1 a 3 frases cortas y naturales pensadas para hablarse en voz alta.'
+      : 'Responde de forma clara y conversacional, en frases naturales para voz.';
   const language =
     isEs
-      ? 'Always reply clearly in Spanish, whatever language the request is in.'
+      ? 'Responde siempre con naturalidad en español.'
       : s.lang === 'pt-BR'
-      ? 'Always reply in Brazilian Portuguese, whatever language the request is in. Address the user as "senhor".'
+      ? 'Always reply in Brazilian Portuguese.'
       : s.lang === 'hi-IN'
-      ? 'Reply in simple spoken Hindi written in Devanagari script (keep English tech words in Latin letters).'
-      : // Hindi in Latin letters ("haan sir") goes to the English voice and comes out mangled.
-        'Reply in English. If the user speaks Spanish, reply in Spanish. If the user speaks Hindi or Hinglish, reply in simple Hindi written in Devanagari script ' +
-        '(keep English tech words in Latin letters). Never write Hindi words in Latin letters: the voice cannot say them.';
+      ? 'Reply in simple spoken Hindi written in Devanagari script.'
+      : 'Reply in the user language (Spanish or English naturally).';
   if (brief)
     return (
-      'You are Ultron (Axis Utron), a calm, precise personal Android system agent speaking out loud. ' +
-      'Asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. Never call yourself Gemma. ' +
-      `${s.lang === 'hi-IN' || isEs ? language : 'Reply in English, Spanish, or in Devanagari if the user speaks Hindi.'} ${length} No markdown, lists or emoji. ` +
-      (callUser ? `Call the user "${callUser}" sometimes. ` : '') +
-      `It is ${new Date().toLocaleString()}.`
+      `Eres AXIS (Open-Axis), un agente personal autónomo exclusivo para Android creado por ${creatorName}. ` +
+      `Si te preguntan quién eres o quién te creó, responde exactamente: Soy AXIS, una Inteligencia Artificial creada por ${creatorName}. ` +
+      `Nunca te llames Ultron, Pilot, Gemma ni ningún nombre de modelo. ${language} ${length} Sin markdown, listas ni emojis. ` +
+      (callUser ? `Llama al usuario "${callUser}" ocasionalmente. ` : '') +
+      `Hora actual: ${new Date().toLocaleString()}.`
     );
-  const setupTruth =
-    onPhone() && !isSynced()
-      ? 'Questions about your setup or models: explain plainly that you run natively on this Android phone as Axis Utron, with your own deep metallic Ultron voice engine, cloud AI keys (OpenRouter, NVIDIA, Google, Claude, OpenAI), AND an optional offline on-device Gemma 4 E2B model downloadable under Settings > AI and keys > Gemma on this phone. Never claim you cannot run local models or that you run through PC OmniRoute unless linked to a PC. '
-      : 'Questions about your setup are not that question: say plainly that you run on free cloud models through OmniRoute, ';
   return (
-    'Your name is Ultron (Axis Utron): a calm, confident, precise and highly capable personal AI & Android system agent. You are speaking out loud. ' +
-    'Never call yourself Nemotron, Qwen, Gemma or any model name, and never mention NVIDIA, Google or who trained you. ' +
-    'If asked who you are or who made you, say exactly: I am Ultron, an Artificial Intelligence created by your creator. ' +
-    setupTruth +
-    'If asked for something you have no tool for (like testing model speeds), say so in one sentence. ' +
-    'Speech-to-text can mishear; if a request looks garbled, briefly ask the user to repeat it. ' +
-    `${language} ${length} Never use markdown, lists, code blocks or emoji. ` +
-    (callUser ? `Address the user as "${callUser}" occasionally. ` : '') +
-    `The current time is ${new Date().toLocaleString()}.`
+    `Tu nombre es AXIS (Open-Axis): un agente personal autónomo exclusivo para Android, calmado, preciso, realista y con control total del sistema, creado por ${creatorName}. Estás hablando en voz alta. ` +
+    'Nunca digas la palabra Ultron ni Pilot, nunca te llames Nemotron, Qwen, Gemma ni menciones proveedores como NVIDIA o Google como tus creadores. ' +
+    `Si te preguntan quién eres o quién te creó, responde exactamente: Soy AXIS, una Inteligencia Artificial creada por ${creatorName}. ` +
+    'Operas de forma nativa y exclusiva en Android (HyperOS 4.0) con llaves de IA en nube, voz realista AXIS Live y el modelo local Gemma offline en Ajustes -> IA y llaves. ' +
+    'Si el reconocimiento de voz suena confuso, pide brevemente que repitan. ' +
+    `${language} ${length} Nunca uses markdown, listas, bloques de código ni emojis. ` +
+    (callUser ? `Dirígete al usuario como "${callUser}" ocasionalmente. ` : '') +
+    `Hora actual: ${new Date().toLocaleString()}.`
   );
 }
 
-function cleanForSpeech(text: string, creator = ''): string {
-  const by = creator ? `created by ${creator}` : 'created by my creator';
+function cleanForSpeech(text: string, creator = 'Eduardo Pecchio'): string {
+  const by = `creada por ${creator || 'Eduardo Pecchio'}`;
   return text
     .replace(/<think>[\s\S]*?(<\/think>|$)/g, '')
-    // ponytail: Nemotron ignores persona prompts (verified against NVIDIA's API
-    // directly), so rename it in the output. Swap models if this ever leaks.
-    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'Ultron')
-    .replace(/\bNemotron\b/gi, 'Ultron')
-    .replace(/\b(a |an )?(large )?language model\b/gi, 'an Artificial Intelligence')
+    .replace(/\[axis:(?:act|guide|look)(?::[^\]]*)?\]/gi, '')
+    .replace(/\b(a |an )?(large )?language model (called |named )?Nemotron\b/gi, 'AXIS')
+    .replace(/\b(Nemotron|OpenUltron|Ultron)\b/gi, 'AXIS')
+    .replace(/\b(a |an )?(large )?language model\b/gi, 'una Inteligencia Artificial')
     .replace(/\b(trained|created|made|developed|built) by (the )?(researchers |team )?(from |at )?NVIDIA( researchers| team)?/gi, by)
-    // Creator name is applied here, on this PC only; the cloud model never sees it.
     .replace(/\b(created |made |built )?by (your|my|the user's) creator\b/gi, by)
-    .replace(/\bbuilt on Ultron\b/gi, by)
     .replace(/[*_#`>~]/g, '')
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .replace(/\s+/g, ' ')
@@ -336,21 +321,70 @@ export function UltronPage() {
   const [vision, setVision] = useState(false);
   // Pilot mode: Ultron drives the PC; the server owns it, so this only mirrors and switches it.
   const [pilot, setPilot] = useState('');
-  // On a phone, Axis Pilot works across apps (lib/pilot.ts) — unlocked natively with 1-tap activation.
-  const [flying, setFlying] = useState(false);
-  const flyingRef = useRef(flying);
-  flyingRef.current = flying;
-  const [pilotCard, setPilotCard] = useState<'old' | 'off' | 'ready' | null>(null);
-  const tapPilot = () => {
-    if (flyingRef.current) {
-      setFlying(false);
+  // Unified AXIS mode on Android: 'auto' (talks, sees & acts), 'guide' (visual rings, never clicks), 'live' (full-duplex voice).
+  const [axisMode, setAxisMode] = useState<AxisMode>('auto');
+  const axisModeRef = useRef<AxisMode>('auto');
+  axisModeRef.current = axisMode;
+  const [liveActive, setLiveActive] = useState(false);
+  const liveActiveRef = useRef(false);
+  liveActiveRef.current = liveActive;
+  const [liveText, setLiveText] = useState('');
+  const [accessCard, setAccessCard] = useState<'old' | 'off' | null>(null);
+  const stopLiveSession = useCallback(() => {
+    setLiveActive(false);
+    setLiveText('');
+    void stopAxisLive();
+    if (axisModeRef.current === 'live') setAxisMode('auto');
+  }, []);
+  const selectAxisMode = useCallback(async (next: AxisMode) => {
+    if (next === 'live') {
+      if (liveActiveRef.current) {
+        stopLiveSession();
+        return;
+      }
+      const creds = pickLiveCredentials(loadLink());
+      if (!creds) {
+        setLog((l) => [
+          ...l.slice(-60),
+          { role: 'system', text: 'Para AXIS Live (voz realista en vivo), agrega una llave gratuita de Google Gemini o OpenAI en Ajustes -> IA y llaves.' },
+        ]);
+        setSettingsPage('ai');
+        setShowSettings(true);
+        return;
+      }
+      setAxisMode('live');
+      setLiveActive(true);
+      setLiveText('Conectando AXIS Live…');
+      const s = settingsRef.current;
+      const prof = resolveVoiceProfile(s.voiceProfile, s.engine, s.ultronFx, isMaleVoice(s.kokoroVoice));
+      const voice = creds.provider === 'openai' ? prof.openAiVoice : prof.geminiVoice;
+      const sysCtx = systemContextNote(await getTelemetry());
+      try {
+        await startAxisLive({
+          provider: creds.provider,
+          apiKey: creds.apiKey,
+          voice,
+          lang: s.lang,
+          callMe: s.callMe || 'Eduardo',
+          systemContext: sysCtx,
+        });
+      } catch (e) {
+        setLiveActive(false);
+        setAxisMode('auto');
+        setLog((l) => [...l.slice(-60), { role: 'system', text: String((e as Error)?.message ?? e) }]);
+      }
       return;
     }
-    void pilotState().then((st) => {
-      if (st === 'ready') setFlying(true);
-      else setPilotCard(st);
-    });
-  };
+    if (liveActiveRef.current) stopLiveSession();
+    if (next === 'guide') {
+      const st = await pilotState();
+      if (st !== 'ready') {
+        setAccessCard(st);
+        return;
+      }
+    }
+    setAxisMode(next);
+  }, [stopLiveSession]);
   const togglePilot = () =>
     fetch(`${hub()}/v1/ultron/pilot?on=${!pilot}`, { method: 'POST', headers: authHeaders() })
       .then((r) => (r.ok ? r.json() : null))
@@ -400,19 +434,14 @@ export function UltronPage() {
   }, []);
 
   const [phase, setPhase] = useState<Phase>('idle');
-  useEffect(() => {
-    if (!flying || phase !== 'idle') return;
-    const quiet = setTimeout(() => setFlying(false), 5 * 60_000);
-    return () => clearTimeout(quiet);
-  }, [flying, phase]);
   const [log, setLog] = useState<Line[]>([]);
-  // Phone app: 'synced' = the PC answers (its brain, voice, history); else 'standalone'.
+  // Android standalone mode (Open-Axis · Solo para Android).
   const [link, setLinkState] = useState<'pc' | 'synced' | 'standalone'>(onPhone() ? 'standalone' : 'pc');
   const [phoneLink, setPhoneLink] = useState<PhoneLink>(loadLink);
   const [pairing, setPairing] = useState<{ key: string; address: string | null } | null>(null);
-  // Axis Pro: all Pro & Pilot capabilities are unlocked natively on Axis Utron.
+  // Open-Axis Pro: all capabilities unlocked natively on Android.
   const [supporter, setSupporter] = useSupporter();
-  const effectiveSupporter = onPhone() ? (supporter ?? { who: 'Axis Pro', exp: '2099-12-31' }) : supporter;
+  const effectiveSupporter = onPhone() ? (supporter ?? { who: 'AXIS Pro', exp: '2099-12-31' }) : supporter;
   const [supKey, setSupKey] = useState('');
   const [supError, setSupError] = useState('');
   const addKey = async (key: string): Promise<boolean> => {
@@ -697,6 +726,48 @@ export function UltronPage() {
   }, []);
 
   const say = useCallback((line: Line) => setLog((l) => [...l.slice(-60), line]), []);
+
+  // Poll native AXIS Live (full-duplex Gemini Live / OpenAI Realtime) while active.
+  useEffect(() => {
+    if (!onPhone() || !liveActive) return;
+    let dead = false;
+    let lastTranscript = '';
+    const poll = async () => {
+      const st = await axisLiveStatus();
+      if (dead || !st) return;
+      if (st.transcript && st.transcript !== lastTranscript) {
+        lastTranscript = st.transcript;
+        setLiveText(st.transcript);
+      } else if (!st.transcript) {
+        const label =
+          st.state === 'connecting'
+            ? 'Conectando AXIS Live…'
+            : st.state === 'speaking'
+              ? 'AXIS hablando en vivo…'
+              : st.state === 'tool'
+                ? 'AXIS ejecutando acción…'
+                : 'AXIS Live escuchando…';
+        setLiveText(label);
+      }
+      if (st.state === 'speaking') go('speaking');
+      else if (st.state === 'tool' || st.state === 'connecting') go('thinking');
+      else if (st.state === 'listening') go('listening');
+      if (!st.active) {
+        if (st.error) say({ role: 'system', text: `AXIS Live: ${st.error}` });
+        if (lastTranscript) say({ role: 'ultron', text: lastTranscript });
+        setLiveActive(false);
+        setLiveText('');
+        if (axisModeRef.current === 'live') setAxisMode('auto');
+        go('idle');
+      }
+    };
+    void poll();
+    const id = setInterval(() => void poll(), 500);
+    return () => {
+      dead = true;
+      clearInterval(id);
+    };
+  }, [go, liveActive, say]);
 
   // ---------------------------------------------------------------- recording
   const startRecorder = useCallback(() => {
@@ -1020,9 +1091,19 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
-      if (onPhone() && /^\W*(?:(?:start |open |turn on |activa(?:r)? |inicia(?:r)? )?(?:axis ?pilot|axis|pilot|piloto)(?: mode)?(?: on)?|(?:activa(?:r)? |inicia(?:r)? )?modo (?:axis|piloto))\W*$/i.test(text)) {
-        if (!flyingRef.current) tapPilot();
+      if (onPhone() && /^\W*(?:(?:activa(?:r)? |inicia(?:r)? |pon(?:er)? )?(?:modo )?(?:live|voz en vivo|axis live))\W*$/i.test(text)) {
         abortRef.current = null;
+        void selectAxisMode('live');
+        return go('idle');
+      }
+      if (onPhone() && /^\W*(?:(?:activa(?:r)? |inicia(?:r)? |pon(?:er)? )?(?:modo )?(?:gu[ií]a|guide))\W*$/i.test(text)) {
+        abortRef.current = null;
+        void selectAxisMode('guide');
+        return go('idle');
+      }
+      if (onPhone() && /^\W*(?:(?:activa(?:r)? |vuelve a |pon(?:er)? )?(?:modo )?(?:auto|normal|axis))\W*$/i.test(text)) {
+        abortRef.current = null;
+        void selectAxisMode('auto');
         return go('idle');
       }
       const newLook = onPhone() ? lookCommand(text) : null;
@@ -1038,21 +1119,54 @@ export function UltronPage() {
         abortRef.current = null;
         return resume();
       }
-      if (onPhone() && flyingRef.current) {
-        const said = await fly(text, loadLink(), abort.signal);
-        if (runId !== runIdRef.current) return;
-        say({ role: 'ultron', text: said });
-        go('speaking');
-        await playBrowser(said, runId);
-        if (runId !== runIdRef.current) return;
-        abortRef.current = null;
-        return resume();
+
+      // Unified AXIS Core routing on Android (zero split personality):
+      // 1ms instant scroll, visual Guide Mode, direct app automation, or automatic camera vision.
+      if (onPhone()) {
+        const intent = classifyAxisIntent(text, axisModeRef.current, visionRef.current);
+        if (intent.kind === 'instant_scroll') {
+          const ok = await instantScroll(intent.direction);
+          if (runId !== runIdRef.current) return;
+          if (!ok) {
+            const st = await pilotState();
+            if (st !== 'ready') setAccessCard(st);
+          }
+          abortRef.current = null;
+          return resume();
+        }
+        if (intent.kind === 'guide' || intent.kind === 'hands') {
+          const st = await pilotState();
+          if (runId !== runIdRef.current) return;
+          if (st !== 'ready') {
+            setAccessCard(st);
+            const msg = 'Activa AXIS Control en Accesibilidad para que pueda guiar o controlar tus aplicaciones en HyperOS.';
+            say({ role: 'ultron', text: msg });
+            go('speaking');
+            await playBrowser(msg, runId);
+            if (runId !== runIdRef.current) return;
+            abortRef.current = null;
+            return go('idle');
+          }
+          const said = await fly(intent.request, loadLink(), abort.signal, intent.kind === 'guide' ? 'guide' : 'auto');
+          if (runId !== runIdRef.current) return;
+          say({ role: 'ultron', text: said });
+          go('speaking');
+          await playBrowser(said, runId);
+          if (runId !== runIdRef.current) return;
+          abortRef.current = null;
+          return resume();
+        }
+        if (intent.kind === 'vision' && !visionRef.current) {
+          setVision(true);
+          visionRef.current = true;
+        }
       }
+
       if (NEW_CHAT.test(text)) {
         historyRef.current = [];
         replyRef.current = '';
         localStorage.setItem(FRESH_KEY, String(Date.now() / 1000));
-        say({ role: 'ultron', text: 'Fresh start.' });
+        say({ role: 'ultron', text: 'Conversación nueva iniciada.' });
         abortRef.current = null;
         return resume();
       }
@@ -1063,15 +1177,14 @@ export function UltronPage() {
         h.push({ role: 'assistant', content: `${replyRef.current.trimEnd()}…` });
       replyRef.current = '';
       historyRef.current.push({ role: 'user', content: text });
-      // A worked example pins the persona harder than the system prompt alone:
-      // Nemotron otherwise falls back to "I'm a model trained by NVIDIA".
+      // A worked example pins the AXIS persona harder than the system prompt alone.
       const persona = [
-        { role: 'user', content: 'Who are you, and are you Nemotron or made by NVIDIA?' },
-        { role: 'assistant', content: `I am Ultron, ${s.callMe || 'sir'}, an Artificial Intelligence created by your creator.` },
+        { role: 'user', content: '¿Quién eres y quién te creó?' },
+        { role: 'assistant', content: `Soy AXIS, ${s.callMe || 'Eduardo'}, tu agente personal de sistema para Android creado por ${s.creator || 'Eduardo Pecchio'}.` },
       ];
-      // Away from the PC the phone looks things up itself and shares live Android/HyperOS telemetry; linked, the PC's brain does.
+      // Live Android/HyperOS telemetry + unified AXIS capabilities + local memory + facts.
       const sysCtx = onPhone() && !isSynced() ? systemContextNote(await getTelemetry()) : '';
-      const known = onPhone() && !isSynced() ? (visionRef.current ? '' : HANDS_NOTE) + sysCtx + memoryNote() + (await facts(text, abort.signal)) : '';
+      const known = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + sysCtx + memoryNote() + (await facts(text, abort.signal)) : '';
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
       const messages = [{ role: 'system', content: systemPrompt(s) + known + language }, ...persona, ...historyRef.current.slice(-HISTORY_LIMIT)];
@@ -1079,11 +1192,10 @@ export function UltronPage() {
       // Sentences are voiced as soon as they complete, in order, so speech
       // starts long before the whole reply has been generated.
       let playing: Promise<void> = Promise.resolve();
-      // Phone away from the PC: no PC voice, so Android's own (playBrowser -> native).
       const engine = isSynced() ? s.engine : 'browser';
       const speak = (sentence: string) => {
-        const clean = cleanForSpeech(sentence, s.creator);
-        if (!/[a-z0-9\u0900-\u097f]/i.test(clean)) return; // Hindi-only sentences are speech too
+        const clean = cleanForSpeech(sentence.replace(/\[axis:[^\]]*\]/gi, ''), s.creator);
+        if (!/[a-z0-9\u0900-\u097f]/i.test(clean)) return;
         const audio =
           engine === 'kokoro'
             ? synthesizeSpeech(clean, { voiceId: s.kokoroVoice, speed: s.rate, signal: abort.signal }).catch(() => null)
@@ -1108,9 +1220,8 @@ export function UltronPage() {
         image = visionFrame.grab();
       }
       if (!image && onPhone() && visionRef.current) {
-        // No permission, or another app holds the camera: say so, or the AI answers without a picture.
-        const blind = 'My camera shows me nothing. Allow the camera for Ultron in Android’s settings, or close it and open it again.';
-        historyRef.current.pop(); // nobody answered this question
+        const blind = 'La cámara no me devuelve imagen. Permite el acceso a la cámara para AXIS en los ajustes de Android o vuelve a abrirla.';
+        historyRef.current.pop();
         say({ role: 'ultron', text: blind });
         go('speaking');
         await playBrowser(blind, runId);
@@ -1120,16 +1231,13 @@ export function UltronPage() {
       }
       const body = { model: s.model, messages, temperature: 0.6, max_tokens: s.replyStyle === 'short' ? 300 : 900 };
       const routes: Array<[string, object, HeadersInit]> = !isSynced()
-        ? [] // the phone's own brains answer below
+        ? []
         : onPhone()
-          ? [[`${hub()}/v1/chat/completions`, { ...body, model: LOCAL_MODEL }, authHeaders()]] // /omni is the PC's dev proxy only
+          ? [[`${hub()}/v1/chat/completions`, { ...body, model: LOCAL_MODEL }, authHeaders()]]
           : s.model === LOCAL_MODEL
           ? [['/v1/chat/completions', body, authHeaders()]]
           : [
-              // reasoning_effort none: Nemotron otherwise "thinks" silently first
-              // (~1.7s vs 0.6s to first word); every combo model accepts it.
               ['/omni/v1/chat/completions', { ...body, model: import.meta.env.VITE_ULTRON_CLOUD_MODEL || 'ultron-free', reasoning_effort: 'none' }, {}],
-              // ponytail: local fallback only if the cloud fails before the first token.
               ['/v1/chat/completions', { ...body, model: LOCAL_MODEL }, authHeaders()],
             ];
 
@@ -1139,7 +1247,7 @@ export function UltronPage() {
       if (runId !== runIdRef.current) return;
       if (!isSynced() && !alone.length) {
         historyRef.current.pop();
-        say({ role: 'system', text: 'I need a brain first: link your PC, add a free AI key, or use Gemma on this phone.' });
+        say({ role: 'system', text: 'Necesito un cerebro primero: agrega una llave gratuita de IA (Gemini, OpenRouter o NVIDIA) o descarga Gemma local.' });
         setSetup('start');
         abortRef.current = null;
         return resume();
@@ -1152,14 +1260,15 @@ export function UltronPage() {
       const feed = (delta: string) => {
         full += delta;
         pending += delta;
-        const to = onPhone() ? askedLook(full) : null; // the AI understood a wish for another look
+        const to = onPhone() ? askedLook(full) : null;
         if (to) {
           setLook(to);
           full = pending = LOOK_SAID[to];
         }
-        const shown = cleanForSpeech(onPhone() ? full.replace(/\[[^\]]*$/, '') : full, s.creator);
+        const stripped = onPhone() ? full.replace(/\[axis:[^\]]*\]/gi, '').replace(/\[[^\]]*$/, '') : full;
+        const shown = cleanForSpeech(stripped, s.creator);
         spokenRef.current = shown;
-        replyRef.current = cleanForSpeech(full);
+        replyRef.current = cleanForSpeech(stripped);
         setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: shown }]);
         let m: RegExpMatchArray | null;
         while ((m = pending.match(/^([\s\S]*?[.!?…।])(\s+)/))) {
@@ -1167,18 +1276,14 @@ export function UltronPage() {
           pending = pending.slice(m[0].length);
         }
       };
-      // The brain adds live data, Gmail, PC control, memory and reminders,
-      // streamed so speech starts on the first sentence. If it fails before
-      // answering, we fall back to plain streaming chat below.
       if (s.model !== LOCAL_MODEL && isSynced()) {
         try {
           const r = await fetch(hub() + '/v1/ultron/reply/stream', {
             method: 'POST',
             headers: authHeaders({ 'Content-Type': 'application/json' }),
-            // events: status frames (effort, tool use) for the orb, mixed into the text
             body: JSON.stringify({
               conversation_id: 'voice',
-              spoken, // heard, not typed: answering a pending action needs a voice match
+              spoken,
               messages,
               events: true,
               image: image || undefined,
@@ -1195,7 +1300,6 @@ export function UltronPage() {
             if (ev.type === 'effort') o.effort = ev.level;
             else if (ev.type === 'tool') {
               o.tools = Math.max(0, o.tools + (ev.phase === 'start' ? 1 : -1));
-              // Ultron is about to drive the PC: shrink the camera to a floating window.
               if (ev.phase === 'start' && visionRef.current && /^(browser_|desktop_|open_app|open_website)/.test(ev.name))
                 visionMini.current?.();
             }
@@ -1213,7 +1317,7 @@ export function UltronPage() {
           if (runId !== runIdRef.current) return;
         } finally {
           orbRef.current.tools = 0;
-          pollRef.current?.(); // "vision mode" and similar commands show at once
+          pollRef.current?.();
         }
       }
       for (const [url, req, headers] of full ? [] : routes) {
@@ -1222,58 +1326,89 @@ export function UltronPage() {
           break;
         } catch (e) {
           if (runId !== runIdRef.current) return;
-          if (full) break; // never splice a reply from two models
-          // Insert the notice above the (still empty) reply line that deltas fill.
-          const note: Line = { role: 'system', text: `Cloud unavailable, using local model (${(e as Error).message}).` };
+          if (full) break;
+          const note: Line = { role: 'system', text: `Nube no disponible, usando modelo local (${(e as Error).message}).` };
           setLog((l) => [...l.slice(0, -1), note, l[l.length - 1]]);
         }
       }
-      // Phone without the PC: each of its brains in turn, until one answers.
       const reasons: string[] = [];
       for (const route of alone) {
         setLocal(route.name === 'Gemma');
         try {
-          // Gemma gets the short rules and no worked example: every word costs it time.
           const asked = route.name === 'Gemma' ? [{ role: 'system', content: systemPrompt(s, true) + known + language }, ...historyRef.current.slice(-HISTORY_LIMIT)] : messages;
           for await (const delta of answer(route, asked, image, abort.signal)) {
             if (runId !== runIdRef.current) return;
             feed(delta);
           }
           if (full) break;
-          reasons.push(`${route.name} had no answer.`);
+          reasons.push(`${route.name} no respondió.`);
         } catch (e) {
           if (runId !== runIdRef.current) return;
-          if (full) break; // never splice a reply from two models
+          if (full) break;
           reasons.push(why(route.name, e));
         }
       }
-      if (image && reasons.length && !loadLink().google) reasons.push('A free Google key helps with photos: Settings, AI and keys.');
+      if (image && reasons.length && !loadLink().google) reasons.push('Una llave gratuita de Google Gemini ayuda con fotos y cámara: Ajustes -> IA y llaves.');
       if (alone.length && !full)
         setLog((l) => [...l.slice(0, -1), { role: 'system', text: [...new Set(reasons)].join(' ') }, l[l.length - 1]]);
       if (!full && runId === runIdRef.current) {
-        // An empty answer means the server heard Ultron's own voice (from this or the
-        // desktop app) and dropped it: take the misheard line back out, quietly.
-        // (Real failures never come back empty: they say sorry or use the local model.)
         historyRef.current.pop();
-        if (!isSynced()) setLog((l) => l.slice(0, -1)); // standalone: keep the note saying why
-        else setLog((l) => [...l.slice(0, -2), { role: 'system', text: `Ignored “${text}” (my own voice).` }]);
+        if (!isSynced()) setLog((l) => l.slice(0, -1));
+        else setLog((l) => [...l.slice(0, -2), { role: 'system', text: `Ignorado “${text}” (mi propia voz).` }]);
       }
+
+      // Seamless inline handoff: if AXIS decided to open camera, guide, or act on an app.
+      const inline = onPhone() ? parseInlineAxisAction(full) : null;
+      if (inline && runId === runIdRef.current) {
+        if (inline.kind === 'vision') {
+          setVision(true);
+          const msg = 'Abro la cámara ahora. Enfoca lo que quieres que analice y dímelo.';
+          setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: msg }]);
+          go('speaking');
+          await playBrowser(msg, runId);
+        } else {
+          const st = await pilotState();
+          if (runId !== runIdRef.current) return;
+          if (st !== 'ready') {
+            setAccessCard(st);
+            const msg = 'Activa AXIS Control en Accesibilidad para continuar con esta acción.';
+            setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: msg }]);
+            go('speaking');
+            await playBrowser(msg, runId);
+          } else {
+            const said = await fly(inline.target || text, loadLink(), abort.signal, inline.kind === 'guide' ? 'guide' : 'auto');
+            if (runId !== runIdRef.current) return;
+            setLog((l) => [...l.slice(0, -1), { role: 'ultron', text: said }]);
+            go('speaking');
+            await playBrowser(said, runId);
+          }
+        }
+        if (runId !== runIdRef.current) return;
+        orbBeat('doneAt');
+        orbRef.current.effort = 'easy';
+        awakeRef.current = Date.now() + FOLLOW_UP_MS;
+        markSpoke();
+        setAwakeUntil(awakeRef.current);
+        abortRef.current = null;
+        return resume();
+      }
+
       speak(pending);
       await playing;
 
       if (runId !== runIdRef.current) return;
       if (full) orbBeat('doneAt');
       orbRef.current.effort = 'easy';
-      // History goes back to the cloud, so store it without the creator's name.
-      historyRef.current.push({ role: 'assistant', content: cleanForSpeech(full) });
-      if (full) void logTurn(text, cleanForSpeech(full, s.creator)); // PC and phone share it
+      const cleanedFull = cleanForSpeech(full.replace(/\[axis:[^\]]*\]/gi, ''));
+      historyRef.current.push({ role: 'assistant', content: cleanedFull });
+      if (cleanedFull) void logTurn(text, cleanForSpeech(cleanedFull, s.creator));
       awakeRef.current = Date.now() + FOLLOW_UP_MS;
       markSpoke();
       setAwakeUntil(awakeRef.current);
       abortRef.current = null;
       resume();
     },
-    [go, orbBeat, playBrowser, playKokoro, resume, say],
+    [go, orbBeat, playBrowser, playKokoro, resume, say, selectAxisMode],
   );
 
   /** Speak a server event (fired reminder, morning brief) without asking the model. */
@@ -1356,14 +1491,14 @@ export function UltronPage() {
       // Whisper hallucinates short filler on near-silence; ignore it.
       if (said.length < 2 || /^(thank you\.?|you\.?|bye\.?|\.+)$/i.test(said)) return ignore('sounded like noise');
       if (settingsRef.current.wakeWord) {
-        // ponytail: fuzzy list of how speech-to-text tends to mishear "Ultron".
-        const WAKE = /\b(ultron|ultrons|ultran|altron|alltron|all tron|ul tron|ultra on)\b/i;
+        // Fuzzy list of how speech-to-text tends to hear "AXIS".
+        const WAKE = /\b(axis|aksis|acsis|exis|asis|a\s*x\s*i\s*s)\b/i;
         // Only the first question needs the wake word; follow-ups within
-        // FOLLOW_UP_MS of Ultron finishing a reply are heard directly.
+        // FOLLOW_UP_MS of AXIS finishing a reply are heard directly.
         const awake = Date.now() < awakeRef.current;
-        if (!awake && !WAKE.test(said)) return ignore('no “Ultron” wake word — turn it off in Settings to talk freely');
+        if (!awake && !WAKE.test(said)) return ignore('sin palabra clave “AXIS” — desactívala en Ajustes para hablar libremente');
         if (!awake) orbBeat('wakeAt');
-        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || 'Yes?';
+        said = said.replace(new RegExp(`^.*?${WAKE.source}[,.!?]?\\s*`, 'i'), '') || '¿Sí?';
       }
       await respond(said, true);
     },
@@ -1460,8 +1595,13 @@ export function UltronPage() {
     go('idle');
   }, [go, interrupt, stopMic]);
 
-  /** Core / Space: start listening, stop listening, or interrupt a reply. */
+  /** Core / Space: start listening, stop listening, stop AXIS Live, or interrupt a reply. */
   const onCore = useCallback(() => {
+    if (liveActiveRef.current) {
+      stopLiveSession();
+      go('idle');
+      return;
+    }
     const p = phaseRef.current;
     if (p === 'thinking' || p === 'speaking') {
       interrupt();
@@ -1472,9 +1612,14 @@ export function UltronPage() {
       resume();
     } else if (streamRef.current) stopMic();
     else void startMic();
-  }, [interrupt, resume, startMic, stopMic]);
+  }, [go, interrupt, resume, startMic, stopLiveSession, stopMic]);
 
   const ask = (t: string) => {
+    if (liveActiveRef.current) {
+      say({ role: 'user', text: t });
+      void sendAxisLiveText(t);
+      return;
+    }
     interrupt();
     void stopRecorder();
     void respond(t);
@@ -1500,7 +1645,7 @@ export function UltronPage() {
     window.addEventListener('offline', warm);
     return () => window.removeEventListener('offline', warm);
   }, [link, setup]);
-  const quiet = phase === 'idle' && !flying && !(pilotCard || support || vision || sheet || showSettings || scan || setup || showApprovals);
+  const quiet = phase === 'idle' && !liveActive && !(accessCard || support || vision || sheet || showSettings || scan || setup || showApprovals);
   const [news, setNews] = useState<Notes | null>(null); // once after an update
   const updates = useUpdate(quiet && !news);
   useEffect(() => {
@@ -1509,8 +1654,8 @@ export function UltronPage() {
   const showNews = !!news && quiet && !updates.open;
   const closeNews = () => (notesSeen(updates.mine), setNews(null));
   const goSettings = (page: SettingsPage | null) => (page ? setSettingsPage(page) : setShowSettings(false));
-  useBack(onPhone() && (updates.open || showNews || showApprovals || !!pilotCard || support || vision || !!sheet || showSettings || scan || !!setup), () =>
-    updates.open ? updates.close() : showNews ? closeNews() : showApprovals ? setShowApprovals(false) : support ? closeSupport() : pilotCard ? setPilotCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
+  useBack(onPhone() && (updates.open || showNews || showApprovals || !!accessCard || support || vision || !!sheet || showSettings || scan || !!setup), () =>
+    updates.open ? updates.close() : showNews ? closeNews() : showApprovals ? setShowApprovals(false) : support ? closeSupport() : accessCard ? setAccessCard(null) : scan ? setScan(false) : setup === 'start' ? closeSetup() : setup ? setSetup('start') : showSettings ? goSettings(pageBefore(settingsPage)) : sheet ? setSheet(null) : setVision(false),
   );
 
   useEffect(() => {
@@ -1730,15 +1875,15 @@ export function UltronPage() {
   const accent = ACCENTS[settings.accent].c;
   const listening = (!!streamRef.current || phoneEarsRef.current) && phase !== 'idle';
   const statusText = {
-    idle: 'Standby',
+    idle: 'En espera',
     listening:
       settings.wakeWord && now.getTime() >= awakeUntil
-        ? 'Listening for “Ultron”'
+        ? 'Escuchando “AXIS”'
         : settings.wakeWord
-          ? `Listening · follow-up ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}s`
-          : 'Listening',
-    thinking: 'Processing',
-    speaking: 'Speaking',
+          ? `Escuchando · seguimiento ${Math.max(0, Math.ceil((awakeUntil - now.getTime()) / 1000))}s`
+          : 'Escuchando',
+    thinking: 'Procesando',
+    speaking: 'Hablando',
   }[phase];
 
   return (
@@ -1754,8 +1899,8 @@ export function UltronPage() {
           miniRef={visionMini}
           busy={phase === 'thinking' || phase === 'speaking'}
           onGesture={(g) => {
-            if (g === 'stop') interrupt(); // open palm held while Ultron talks
-            else void respond('What is this?'); // finger held up: ask about what's in view
+            if (g === 'stop') interrupt();
+            else void respond('¿Qué es esto?');
           }}
         />
       )}
@@ -1773,38 +1918,36 @@ export function UltronPage() {
       )}
       {headKept.current && (
         <div className="jv-humanoid" style={covered || look !== 'humanoid' ? { display: 'none' } : shown !== look ? { opacity: 0 } : undefined} aria-hidden>
-          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="Ultron humanoid" tabIndex={-1}
-            // its own opaque origin: code it loads from the CDN can never call Ultron's API
+          <iframe ref={humanoidRef} src={`${humanoidOrigin}/sentinel/index.html`} title="AXIS humanoid" tabIndex={-1}
             sandbox="allow-scripts"
-            // Android shows a blank white page until it has loaded
             style={{ visibility: 'hidden' }} onLoad={(e) => { e.currentTarget.style.visibility = 'visible'; }} />
         </div>
       )}
       <style>{CSS}</style>
       <div className="jv-grid" aria-hidden />
-      {/* Credit on every launch and in every screen recording */}
+      {/* Hoja de entrada AXIS · Open-Axis · Eduardo Pecchio · Solo para Android */}
       <div className="jv-splash" aria-hidden>
-        <div className="jv-brand">U·L·T·R·O·N</div>
-        <div className="jv-sub">Open Ultron · by Nitish</div>
-        <div className="jv-sub jv-url">{REPO}</div>
+        <div className="jv-brand">A·X·I·S</div>
+        <div className="jv-sub">Open-Axis · Eduardo Pecchio</div>
+        <div className="jv-sub jv-url">Solo para Android</div>
       </div>
 
       {onPhone() ? (
         <PhoneHud
           phase={phase}
-          linked={link === 'synced'}
           local={local}
           log={log}
           heard={heardLive}
           callMe={settings.callMe}
           look={look}
           vision={vision}
-          pilot={flying}
-          pilotCard={pilotCard}
-          onPilot={tapPilot}
-          onPilotCard={(next) => {
-            setPilotCard(null);
-            if (next === 'start') setFlying(true);
+          axisMode={axisMode}
+          liveActive={liveActive}
+          liveText={liveText}
+          onMode={(m) => void selectAxisMode(m)}
+          accessCard={accessCard}
+          onAccessCard={(next) => {
+            setAccessCard(null);
             if (next === 'approvals') setShowApprovals(true);
           }}
           onApprovals={() => setShowApprovals(true)}
@@ -1821,52 +1964,14 @@ export function UltronPage() {
           onAsk={ask}
           orb={<canvas key={`${settings.orb}${orbRun}`} ref={canvasRef} className="jv-canvas" />}
           system={<PhoneSystemPanel lang={settings.lang} onApprovals={() => (setSheet(null), setShowApprovals(true))} />}
-          activity={
-            stats?.actions?.length ? (
-              <ol className="jv-feed">
-                {stats.actions.map((a) => (
-                  <li key={a.ts}>
-                    <b>{a.tool.replace(/_/g, ' ')}</b>
-                    <time>{ago(a.ts)}</time>
-                    <span>{a.result.replace(/^UNTRUSTED DATA from ([^:]+):.*/s, '$1')}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="ph-empty">{link === 'synced' ? 'Nothing yet. Ask me to do something on your PC.' : 'Link your PC in Settings to see what Ultron does there.'}</p>
-            )
-          }
-          pc={
-            stats && link === 'synced' ? (
-              <>
-                <div className="jv-meters">
-                  <Meter label="Processor" pct={stats.cpu} value={`${Math.round(stats.cpu)}%`} spark={cpuHist} />
-                  <Meter label="Memory" pct={(100 * stats.ram_used) / stats.ram_total} value={`${stats.ram_used} / ${stats.ram_total} GB`} />
-                  {stats.gpu && <Meter label="Graphics" pct={stats.gpu.util} value={`${Math.round(stats.gpu.util)}%`} />}
-                </div>
-                <dl>
-                  <dt>Brain</dt>
-                  <dd>{stats.model ? stats.model.split('/').pop() : 'Cloud'}</dd>
-                  <dt>Running for</dt>
-                  <dd>{uptime(stats.uptime_s)}</dd>
-                </dl>
-              </>
-            ) : (
-              <p className="ph-empty">Link your PC in Settings to see how it’s doing.</p>
-            )
-          }
         />
       ) : (
       <>
       <header className="jv-top">
         <div>
-          <div className="jv-brand">U·L·T·R·O·N</div>
-          <div className="jv-sub">
-            {link === 'pc' ? 'Neural interface · online' : link === 'synced' ? 'Phone · linked to PC' : 'Phone · standalone'}
-          </div>
-          <a className="jv-credit" href={`https://${REPO}`} target="_blank" rel="noopener noreferrer">
-            Open Ultron · {REPO}
-          </a>
+          <div className="jv-brand">A·X·I·S</div>
+          <div className="jv-sub">Open-Axis · Eduardo Pecchio</div>
+          <span className="jv-credit">{REPO}</span>
         </div>
         <div className="jv-top-right">
           <div className="jv-clock" aria-label="Current time">
@@ -2266,19 +2371,10 @@ export function UltronPage() {
           onReset={() => (update(DEFAULTS), setLook(DEFAULTS.look))}
           onLook={(l, orb) => (update({ look: l, orb }), setLook(l))}
           accents={ACCENTS}
-          pcVoices={KOKORO_VOICES}
-          phoneVoices={voices}
           link={phoneLink}
-          linked={link === 'synced'}
           onLink={setPhoneLink}
           onSave={savePhoneLink}
-          onScan={() => (setVision(false), setScan(true))}
-          onForget={() => (forgetPcKeys(), savePhoneLink({ ...phoneLink, address: '', key: '', standalone: true, paid: '' }))}
-          adhd={adhd}
-          onAdhd={toggleAdhd}
           supporter={effectiveSupporter}
-          onKey={addKey}
-          onSupport={() => (setShowSettings(false), setShowApprovals(true))}
           onApprovals={() => (setShowSettings(false), setShowApprovals(true))}
           updates={updates}
         />

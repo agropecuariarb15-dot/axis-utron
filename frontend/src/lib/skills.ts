@@ -21,43 +21,40 @@ const SECRET = /\b(passwords?|passcode|pin|otp|cvv|card number)\b|पासव�
 
 /** "Remember that …", "what do you remember", "forget …": done here, no AI. Null when it is something else. */
 export function memoryCommand(said: string): string | null {
-  const text = said.trim().replace(/^(?:(?:hey|ok|okay)\s+)?(?:ultron[\s,.!]+)?(?:please\s+)?/i, '').replace(/[\s.!?]+$/, '');
+  const text = said.trim().replace(/^(?:(?:hey|ok|okay|oye|hola)\s+)?(?:(?:axis|ultron)[\s,.!]+)?(?:(?:please|por favor)\s+)?/i, '').replace(/[\s.!?]+$/, '');
   const items = load();
-  let m = text.match(/^remember (?:that |this:? )?(.{3,200})$/i);
+  let m = text.match(/^(?:remember (?:that |this:? )?|recuerda (?:que )?)(.{3,200})$/i);
   if (m && !/^(?:me|when|how|the time|what|who|where|it|this|that)\b/i.test(m[1])) {
-    if (SECRET.test(m[1])) return 'I don’t keep passwords, codes or card numbers.';
+    if (SECRET.test(m[1])) return 'No guardo contraseñas, códigos ni números de tarjeta.';
     save([...items.filter((x) => x.toLowerCase() !== m![1].toLowerCase()), m[1]]);
-    return `I’ll remember: ${m[1]}.`;
+    return `Recordaré: ${m[1]}.`;
   }
-  if (/^(?:what (?:do|did) you (?:know|remember)(?: about me)?|what have i (?:told|asked) you to remember)$/i.test(text))
-    return items.length ? `You asked me to remember: ${items.join('; ')}.` : 'You haven’t asked me to remember anything yet.';
-  if (/^delete all my memories$/i.test(text)) {
+  if (/^(?:what (?:do|did) you (?:know|remember)(?: about me)?|what have i (?:told|asked) you to remember|qu[eé] recuerdas(?: de m[ií])?)$/i.test(text))
+    return items.length ? `Me pediste recordar: ${items.join('; ')}.` : 'Todavía no me has pedido recordar nada.';
+  if (/^(?:delete all my memories|borra(?:r)? toda(?:s)? mi(?:s)? memorias?)$/i.test(text)) {
     save([]);
-    return 'Done. I’ve forgotten everything you asked me to remember.';
+    return 'Listo. He borrado todo lo que me pediste recordar.';
   }
-  if (/^forget (?:everything|all(?: of it)?|it all)(?: (?:about me|you know.*))?$/i.test(text))
-    return items.length ? `That would delete ${items.length === 1 ? 'the one thing' : `all ${items.length} things`} I remember. To do it, say: delete all my memories.` : 'There is nothing to forget.';
-  m = text.match(/^forget (?:that |about |what i said about )?(.{3,100})$/i);
-  if (m && !/^(?:it|this|that)$/i.test(m[1])) {
-    const want = words(m[1]).filter((w) => !/^(?:where|when|what|who|how|i|my|the|a|an|is|are|was|that|about|of|for)$/.test(w));
+  if (/^(?:forget (?:everything|all(?: of it)?|it all)(?: (?:about me|you know.*))?|olvida todo)$/i.test(text))
+    return items.length ? `Eso borraría ${items.length === 1 ? 'el único recuerdo' : `los ${items.length} recuerdos`} guardados. Para hacerlo, di: borra todas mis memorias.` : 'No hay nada que olvidar.';
+  m = text.match(/^(?:forget (?:that |about |what i said about )?|olvida (?:que |lo de )?)(.{3,100})$/i);
+  if (m && !/^(?:it|this|that|eso)$/i.test(m[1])) {
+    const want = words(m[1]).filter((w) => !/^(?:where|when|what|who|how|i|my|the|a|an|is|are|was|that|about|of|for|que|de|el|la|los|las|mi)$/.test(w));
     if (!want.length) return null;
     const hits = items.filter((x) => want.every((w) => words(x).includes(w)));
     if (!hits.length) return null;
-    if (hits.length > 1) return `I remember ${hits.length} things like that: ${hits.join('; ')}. Which one?`;
+    if (hits.length > 1) return `Recuerdo ${hits.length} cosas parecidas: ${hits.join('; ')}. ¿Cuál?`;
     save(items.filter((x) => x !== hits[0]));
-    return `Forgotten: ${hits[0]}.`;
+    return `Olvidado: ${hits[0]}.`;
   }
   return null;
 }
 
-/** For the AI's rules: what you asked it to remember. */
-/** The phone's chat has no hands: without this the AI said it took a picture that nobody took.
- *  Not for a question about a camera picture: the AI then says it can't see it. */
+/** Unified AXIS capabilities summary (legacy export kept for test compatibility). */
 export const HANDS_NOTE =
-  ' You cannot open apps, tap, type, take pictures, play, send or change anything on the phone from this chat. ' +
-  'Never say you did. If the user asks for that, say in one sentence that you can\'t do it from here, and that Pilot can: tap the crosshair next to the text box. ' +
-  'One thing you can do: change your own look, a red orb or a humanoid. If the user asks you to switch to one of them, even misheard ("OB mode"), ' +
-  'answer only [look:orb] or [look:humanoid]. Never write that otherwise.';
+  ' Eres AXIS (Open-Axis), un solo agente unificado para Android creado por Eduardo Pecchio. ' +
+  'Tienes cámara, guía visual y control de apps integrados. Nunca menciones Pilot ni digas que no puedes ver o actuar. ' +
+  'Si te piden cambiar tu apariencia entre orbe o humanoide, responde solo [look:orb] o [look:humanoid].';
 
 export const memoryNote = (): string => {
   const items = load();
@@ -69,7 +66,7 @@ export type Want = { kind: 'weather' | 'news' | 'web'; query: string };
 
 /** What has to be looked up for this question, or null when the AI can answer from what it knows. */
 export function wants(said: string): Want | null {
-  const text = said.trim().replace(/^(?:(?:hey|ok|okay)\s+)?(?:ultron[\s,.!]+)?(?:(?:please|can you|could you)\s+)*/i, '').replace(/[\s.!?]+$/, '');
+  const text = said.trim().replace(/^(?:(?:hey|ok|okay|oye|hola)\s+)?(?:(?:axis|ultron)[\s,.!]+)?(?:(?:please|can you|could you|por favor|puedes)\s+)*/i, '').replace(/[\s.!?]+$/, '');
   if (/\b(?:weather|forecast|temperature outside)\b|\b(?:will it|is it going to|is it) rain(?:ing)?\b|मौसम/iu.test(text)) {
     const place = text.match(/\b(?:in|for|at) (?!(?:the )?(?:morning|evening|afternoon|weekend|next|today|tomorrow|tonight)\b)([\p{L}\p{M} .'-]{2,50}?)(?= (?:today|tomorrow|tonight|now|right now|this|next|on)\b|$)/iu);
     return { kind: 'weather', query: place ? place[1].trim() : '' };

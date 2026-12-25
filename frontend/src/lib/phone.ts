@@ -243,7 +243,7 @@ export function cameraCommand(said: string, now: Cam): Cam | 'on' | 'off' | null
   const s = said
     .toLowerCase()
     .replace(/[^a-z ]/g, ' ')
-    .replace(/\b(ultron|please|the|my|to|mode|now)\b/g, ' ')
+    .replace(/\b(axis|ultron|please|the|my|to|mode|now)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (/^(exit|close|stop|end|turn off) (vision|cameras?)$/.test(s)) return 'off';
@@ -267,7 +267,7 @@ export function lookCommand(said: string): 'orb' | 'humanoid' | null {
     // Speech recognition writes "orb" as one of these. Only before "mode", where they mean nothing else.
     .replace(/\b(orbs|ob|o b|obi|obe|or|ore|oar|arb|orp|aub|aur|org|orbit|off|of|all|op|herb|web|ball) (mode|mod|mood|form|look)\b/g, 'orb')
     .replace(/\bback to (the )?(orbs|ob|o b|obe|arb|orp|orbit)\b/g, 'orb')
-    .replace(/^\s*((ultron|please|hey|ok|okay) )*((can|could|will|would) you )?/, '');
+    .replace(/^\s*((axis|ultron|please|hey|ok|okay|oye|hola) )*((can|could|will|would) you )?/, '');
   // A short request that names the look. Questions and jobs about it go to the AI.
   if (s.length > 70 || !/\b(humanoid|orb)\b/.test(s)) return null;
   if (/\b(what|why|how|who|when|is|are|does|do|did|explain|tell|about|search|find|play|message|send|call|write|draw|picture|photo|video|buy|remind|remember|news|google|youtube|open the camera)\b/.test(s)) return null;

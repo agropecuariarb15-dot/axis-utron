@@ -6,12 +6,21 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.4.0',
+    items: [
+      ['AXIS unificado (Open-Axis por Eduardo Pecchio)', 'Un solo agente limpio y exclusivo para Android: habla, abre la cámara automáticamente cuando le pides ver o leer algo, te guía visualmente y controla tus apps o HyperOS 4.0 sin personalidades divididas ni menús de PC.'],
+      ['AXIS Live con voz realista en tiempo real', 'Conversación fluida full-duplex con Google Gemini Live y OpenAI Realtime, cancelación de eco por hardware, interrupción instantánea y herramientas nativas de Android en vivo.'],
+      ['Modo Guía visual y navegación en 1 ms', 'Anillo luminoso con puntero flotante que señala exactamente dónde tocar sin pulsar nada, confirmación flotante antes de acciones sensibles y comandos instantáneos ("baja un poco", "otra vez").'],
+      ['Privacidad bancaria y AXIS Doctor', 'Bloqueo automático de capturas en bancos y gestores de contraseñas, ocultación de texto escrito en logs y diagnóstico completo de HyperOS 4.0 en un toque.'],
+    ],
+  },
+  {
     version: '1.3.0',
     items: [
       ['Fixed microphone speech recognition on HyperOS 4.0', 'Explicit speech engine selection that never binds our own assistant stub, normalizes Spanish locales, captures partial speech, and automatically falls back to Android on-device offline recognition on network errors.'],
-      ['Axis Pro and Pilot fully unlocked natively', 'Removed donation and supporter key popups. Axis Pilot now activates in one tap with full HyperOS 4.0 controls unified under Axis Pro.'],
-      ['Modern AI Voice Library with native streaming flow', '8 curated voice profiles (Ultron Neural, Ultron Prime, Axis Neural, Nova Neural, Orion Pro, Aria Fluid, Sentinel Calm, and Ultra-Fast Native), device HD neural voice selector, studio warmth DSP, and optional 24 kHz OpenAI PCM streaming.'],
-      ['Startup HyperOS 4.0 Approval Center', 'Guided first-run permission wizard covering microphone, camera, notifications, Restricted Settings, Accessibility Axis Pilot, AutoStart, Battery, System Settings, DND, Notifications Access, and Default Digital Assistant.'],
+      ['AXIS Pro fully unlocked natively', 'Removed donation and supporter key popups with full HyperOS 4.0 controls unified natively.'],
+      ['Modern AI Voice Library with native streaming flow', '8 curated voice profiles (AXIS Natural, AXIS Neural, AXIS Prime, Nova Neural, Orion Pro, Aria Fluid, Sentinel Calm, and Ultra-Fast Native), device HD neural voice selector, studio warmth DSP, and optional 24 kHz OpenAI PCM streaming.'],
+      ['Startup HyperOS 4.0 Approval Center', 'Guided first-run permission wizard covering microphone, camera, notifications, Restricted Settings, Accessibility AXIS Control, AutoStart, Battery, System Settings, DND, Notifications Access, and Default Digital Assistant.'],
     ],
   },
   {

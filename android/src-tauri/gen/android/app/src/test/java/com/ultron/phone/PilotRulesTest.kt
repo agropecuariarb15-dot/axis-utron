@@ -135,4 +135,26 @@ class PilotRulesTest {
         assertEquals(null, PilotRules.unproved("5 + 4 = 9", "#3 button \"= 9\""))
         assertEquals("9", PilotRules.unproved("5 + 4 = 9", "#3 button \"9\"\nbutton \"= 55\""))
     }
+
+    @Test fun parsesGuideModePointAndNeverLogsTypedText() {
+        assertEquals(Step("point", 7), PilotRules.parse("point #7"))
+        assertEquals(Step("point", null, "Wi-Fi"), PilotRules.parse("point \"Wi-Fi\""))
+        assertEquals(Step("point", 5, "Brillo"), PilotRules.parse("point #5 \"Brillo\""))
+        assertEquals("[typed 11 chars]", PilotRules.logTyped("hola mundo!"))
+        assertEquals("[typed 21 chars: password]", PilotRules.logTyped("super-secret-password", true))
+        assertFalse(PilotRules.logTyped("my-secret", true).contains("my-secret"))
+    }
+
+    @Test fun scrubsApiKeysAndBlocksExtendedPasswordAndBankApps() {
+        val leaked = "Error with sk-1234567890abcdef1234567890 and AIzaSyD1234567890abcdefghij1234567890"
+        val clean = PilotRules.scrubSecrets(leaked)
+        assertFalse(clean.contains("sk-123456"))
+        assertFalse(clean.contains("AIzaSyD"))
+        assertTrue(clean.contains("[redacted-key]"))
+        for (p in listOf("com.agilebits.onepassword", "com.dashlane", "com.lastpass.lpandroid", "keepass2android.keepass2android", "com.mercadopago.wallet", "com.paypal.android.p2pmobile", "com.banesco.movil")) {
+            assertTrue(p, PilotRules.blocked(p))
+        }
+        assertTrue(PilotRules.PROMPT.contains("AXIS"))
+        assertTrue(PilotRules.GUIDE_PROMPT.contains("point"))
+    }
 }

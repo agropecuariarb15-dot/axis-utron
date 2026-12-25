@@ -1,27 +1,28 @@
 import { onBackButtonPress } from '@tauri-apps/api/app';
 import '@fontsource-variable/geist';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowUp, Camera, Cpu, Crosshair, MessageSquareText, Mic, Orbit, PersonStanding, Settings2, ShieldCheck, Square, X } from 'lucide-react';
+import { ArrowUp, Camera, Compass, Cpu, MessageSquareText, Mic, Orbit, PersonStanding, Radio, Settings2, ShieldCheck, Sparkles, Square, X } from 'lucide-react';
+import type { AxisMode } from '../lib/axisCore';
 import { allowPilot } from '../lib/pilot';
 import { openHyperOsSetting } from '../lib/systemAgent';
 
 /**
- * The phone's face: one living core, one line of large text, one glass dock in thumb
- * reach. Everything else (chat, system agent, activity, the PC's vitals) waits in a bottom sheet.
- * Only the layout lives here: UltronPage keeps the brain, voice and state for PC and phone.
+ * AXIS Android HUD (Open-Axis · Solo para Android · Eduardo Pecchio).
+ * One unified agent with three seamless modes (Auto · Guía · Live),
+ * zero split personalities, and Android-only system + chat sheets.
  */
 type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 type Line = { role: 'user' | 'ultron' | 'system'; text: string };
-export type Sheet = 'chat' | 'system' | 'activity' | 'pc';
+export type Sheet = 'chat' | 'system';
 
-const IDEAS = ['Estado del sistema', 'System status', 'Plan my day'];
+const IDEAS = ['Estado del sistema', '¿Qué ves en la cámara?', 'Planifica mi día'];
 
 /** Android's back button closes the top layer (settings, sheet, camera) before leaving the app. */
 export function useBack(open: boolean, closeTop: () => void) {
   const close = useRef(closeTop);
   close.current = closeTop;
   useEffect(() => {
-    if (!open) return; // nothing to close: Android leaves the app as usual
+    if (!open) return;
     const listener = onBackButtonPress(() => close.current());
     return () => void listener.then((l) => l.unregister()).catch(() => undefined);
   }, [open]);
@@ -29,30 +30,30 @@ export function useBack(open: boolean, closeTop: () => void) {
 
 function greeting(name: string) {
   const h = new Date().getHours();
-  return `Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}${name ? `, ${name}` : ''}`;
+  const saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  return `${saludo}${name ? `, ${name}` : ''}`;
 }
 
 export function PhoneHud(p: {
   phase: Phase;
-  linked: boolean;
-  local: boolean; // Gemma, on this phone, is answering
+  local: boolean; // Gemma on this Android is answering
   log: Line[];
   heard: string;
   callMe: string;
   look: 'orb' | 'humanoid';
-  waking: boolean; // the humanoid is loading
-  update: boolean; // a new version is out: a dot on Settings
+  waking: boolean;
+  update: boolean;
   vision: boolean;
-  pilot: boolean;
-  pilotCard: 'old' | 'off' | 'ready' | null;
-  onPilot: () => void;
-  onPilotCard: (next: 'close' | 'start' | 'approvals') => void;
+  axisMode: AxisMode;
+  liveActive?: boolean;
+  liveText?: string;
+  onMode: (mode: AxisMode) => void;
+  accessCard: 'old' | 'off' | null;
+  onAccessCard: (next: 'close' | 'approvals') => void;
   onApprovals?: () => void;
   draft: string;
   orb: ReactNode;
   system?: ReactNode;
-  activity: ReactNode;
-  pc: ReactNode;
   sheet: Sheet | null;
   onSheet: (s: Sheet | null) => void;
   onLook: () => void;
@@ -64,10 +65,10 @@ export function PhoneHud(p: {
 }) {
   const { phase, log } = p;
   const chatRef = useRef<HTMLDivElement>(null);
-  const [talked, setTalked] = useState(false); // since opening: old history isn't a headline
+  const [talked, setTalked] = useState(false);
   useEffect(() => {
-    if (phase === 'thinking' || phase === 'speaking') setTalked(true); // an instant answer never thinks
-  }, [phase]);
+    if (phase === 'thinking' || phase === 'speaking' || p.liveActive) setTalked(true);
+  }, [phase, p.liveActive]);
   useEffect(() => {
     if (p.sheet === 'chat') chatRef.current?.scrollTo({ top: chatRef.current.scrollHeight });
   }, [p.sheet, log]);
@@ -76,19 +77,30 @@ export function PhoneHud(p: {
   const reply = [...log].reverse().find((l) => l.role === 'ultron' && l.text)?.text ?? '';
   const asked = [...log].reverse().find((l) => l.role === 'user')?.text ?? '';
   const waiting = phase === 'thinking' && !(last?.role === 'ultron' && last.text);
-  const head = p.heard || (waiting ? asked : talked && reply ? reply : p.vision ? '' : greeting(p.callMe));
+  const head = p.liveActive
+    ? p.liveText || 'AXIS Live conectado · Habla con naturalidad'
+    : p.heard || (waiting ? asked : talked && reply ? reply : p.vision ? '' : greeting(p.callMe));
   const size = head.length < 70 ? 'l' : head.length < 190 ? 'm' : 's';
-  const state = { idle: p.pilot ? 'Axis Pilot activo · Toca para hablar' : 'Tap the core to talk', listening: 'Listening', thinking: p.local ? 'Thinking on this phone. The first answer takes the longest.' : 'Thinking', speaking: 'Speaking' }[phase];
-  const busy = phase === 'thinking' || phase === 'speaking';
+  const state = p.liveActive
+    ? phase === 'speaking'
+      ? 'AXIS Live · Hablando'
+      : 'AXIS Live · Escuchando en vivo'
+    : {
+        idle: p.axisMode === 'guide' ? 'Modo Guía · Te señalo sin tocar' : 'Toca el núcleo para hablar con AXIS',
+        listening: 'Escuchando',
+        thinking: p.local ? 'Pensando en tu Android con Gemma…' : 'Pensando',
+        speaking: 'Hablando',
+      }[phase];
+  const busy = phase === 'thinking' || phase === 'speaking' || !!p.liveActive;
   const typed = !!p.draft.trim();
-  const note = last?.role === 'system' ? last.text : p.waking ? 'The humanoid is loading. It needs the internet for that.' : '';
+  const note = last?.role === 'system' ? last.text : p.waking ? 'Cargando el humanoide. Necesita conexión a internet.' : '';
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!typed) return;
     p.onAsk(p.draft.trim());
     p.onDraft('');
-    (document.activeElement as HTMLElement | null)?.blur(); // keyboard away: the answer needs the room
+    (document.activeElement as HTMLElement | null)?.blur();
   };
 
   return (
@@ -98,24 +110,38 @@ export function PhoneHud(p: {
 
       <header className="ph-top">
         <div className="ph-id">
-          <b>AXIS UTRON</b>
-          <span className={p.linked || p.pilot ? 'on' : ''}>{p.pilot ? 'Axis Pilot ON' : p.linked ? 'Axis Pro · PC' : 'Axis Pro · HyperOS'}</span>
+          <b>AXIS</b>
+          <span className={p.liveActive || p.axisMode === 'guide' ? 'on' : ''}>
+            {p.liveActive ? 'AXIS Live · En vivo' : p.axisMode === 'guide' ? 'Open-Axis · Modo Guía' : 'Open-Axis · Android'}
+          </span>
         </div>
-        <button className="ph-ico" onClick={() => p.onSheet('system')} aria-label="Android System Agent & HyperOS 4.0">
+        <button className="ph-ico" onClick={() => p.onSheet('system')} aria-label="Sistema Android y HyperOS 4.0">
           <Cpu size={21} />
         </button>
-        <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Show the humanoid' : 'Show the orb'}>
+        <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Ver humanoide' : 'Ver orbe'}>
           {p.look === 'orb' ? <PersonStanding size={21} /> : <Orbit size={21} />}
         </button>
-        <button className="ph-ico" onClick={() => p.onSheet('chat')} aria-label="Chat and activity">
+        <button className="ph-ico" onClick={() => p.onSheet('chat')} aria-label="Chat y sistema">
           <MessageSquareText size={21} />
         </button>
-        <button className={`ph-ico ${p.update ? 'ph-dot' : ''}`} onClick={p.onSettings} aria-label={p.update ? 'Settings, an update is ready' : 'Settings'}>
+        <button className={`ph-ico ${p.update ? 'ph-dot' : ''}`} onClick={p.onSettings} aria-label={p.update ? 'Ajustes, actualización lista' : 'Ajustes'}>
           <Settings2 size={21} />
         </button>
       </header>
 
-      <button className="ph-core" onClick={p.onCore} aria-label={phase === 'idle' ? 'Start talking' : phase === 'listening' ? 'Stop listening' : 'Interrupt'}>
+      <div className="ph-modebar" role="group" aria-label="Modo de AXIS">
+        <button type="button" className={p.axisMode === 'auto' ? 'on' : ''} onClick={() => p.onMode('auto')}>
+          <Sparkles size={13} /> Auto
+        </button>
+        <button type="button" className={p.axisMode === 'guide' ? 'on' : ''} onClick={() => p.onMode('guide')}>
+          <Compass size={13} /> Guía
+        </button>
+        <button type="button" className={p.axisMode === 'live' ? 'on live' : ''} onClick={() => p.onMode('live')}>
+          <Radio size={13} /> Live
+        </button>
+      </div>
+
+      <button className="ph-core" onClick={p.onCore} aria-label={phase === 'idle' ? 'Hablar con AXIS' : phase === 'listening' ? 'Dejar de escuchar' : 'Interrumpir'}>
         <svg viewBox="0 0 400 400" aria-hidden>
           <circle cx="200" cy="200" r="190" strokeWidth="6" strokeDasharray="1 8.95" />
           <circle cx="200" cy="200" r="176" strokeWidth="1.5" strokeDasharray="120 1000" className="arc" />
@@ -133,27 +159,30 @@ export function PhoneHud(p: {
 
       {!talked && !p.vision && (
         <div className="ph-ideas">
-          {p.onApprovals && <button onClick={p.onApprovals}><ShieldCheck size={16} aria-hidden /> Permisos HyperOS 4.0</button>}
-          <button onClick={() => p.onSheet('system')}><Cpu size={16} aria-hidden /> Panel HyperOS</button>
-          <button onClick={p.onPilot}><Crosshair size={16} aria-hidden /> Axis Pilot</button>
+          {p.onApprovals && <button onClick={p.onApprovals}><ShieldCheck size={16} aria-hidden /> Permisos Android</button>}
+          <button onClick={() => p.onSheet('system')}><Cpu size={16} aria-hidden /> Panel HyperOS y Doctor</button>
           <button onClick={p.onVision}><Camera size={16} aria-hidden /> Visión IA</button>
           {IDEAS.map((i) => <button key={i} onClick={() => p.onAsk(i)}>{i}</button>)}
         </div>
       )}
 
       <form className={`ph-dock ph-dock-${phase}`} onSubmit={submit}>
-        <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Close the camera' : 'Open the camera'}>
+        <button type="button" className={`ph-ico ${p.vision ? 'on' : ''}`} onClick={p.onVision} aria-pressed={p.vision} aria-label={p.vision ? 'Cerrar cámara' : 'Abrir cámara'}>
           <Camera size={22} />
         </button>
-        <button type="button" className={`ph-ico ${p.pilot ? 'on' : ''}`} onClick={p.onPilot} aria-pressed={p.pilot} aria-label={p.pilot ? 'Switch Axis Pilot off' : 'Switch Axis Pilot on'}>
-          <Crosshair size={22} />
-        </button>
-        <label className="sr-only" htmlFor="ph-input">Message Axis Utron</label>
-        <input id="ph-input" value={p.draft} onChange={(e) => p.onDraft(e.target.value)} placeholder={p.pilot ? 'Axis Pilot: ¿qué hago por ti?' : p.vision ? 'Ask about this' : 'Ask Axis Utron'} autoComplete="off" enterKeyHint="send" />
+        <label className="sr-only" htmlFor="ph-input">Mensaje para AXIS</label>
+        <input
+          id="ph-input"
+          value={p.draft}
+          onChange={(e) => p.onDraft(e.target.value)}
+          placeholder={p.liveActive ? 'AXIS Live activo · escribe o habla' : p.axisMode === 'guide' ? '¿Dónde te guío en pantalla?' : p.vision ? 'Pregunta sobre lo que ves' : 'Habla o escribe a AXIS'}
+          autoComplete="off"
+          enterKeyHint="send"
+        />
         {typed ? (
-          <button type="submit" className="ph-go" aria-label="Send"><ArrowUp size={24} /></button>
+          <button type="submit" className="ph-go" aria-label="Enviar"><ArrowUp size={24} /></button>
         ) : (
-          <button type="button" className="ph-go" onClick={p.onCore} aria-label={busy ? 'Stop' : phase === 'listening' ? 'Stop listening' : 'Talk'}>
+          <button type="button" className="ph-go" onClick={p.onCore} aria-label={busy ? 'Detener' : phase === 'listening' ? 'Dejar de escuchar' : 'Hablar'}>
             {busy ? <Square size={18} fill="currentColor" /> : phase === 'listening' ? <span className="ph-bars" aria-hidden><i /><i /><i /><i /></span> : <Mic size={24} />}
           </button>
         )}
@@ -161,16 +190,16 @@ export function PhoneHud(p: {
 
       {p.sheet && (
         <div className="ph-scrim" onClick={() => p.onSheet(null)}>
-          <section className="ph-sheet" role="dialog" aria-label="Chat and system agent" onClick={(e) => e.stopPropagation()}>
+          <section className="ph-sheet" role="dialog" aria-label="Sistema Android y Chat de AXIS" onClick={(e) => e.stopPropagation()}>
             <header>
               <div className="ph-tabs" role="tablist">
-                {(['system', 'chat', 'activity', 'pc'] as const).map((t) => (
+                {(['system', 'chat'] as const).map((t) => (
                   <button key={t} role="tab" aria-selected={p.sheet === t} onClick={() => p.onSheet(t)}>
-                    {{ system: 'System', chat: 'Chat', activity: 'Activity', pc: 'My PC' }[t]}
+                    {{ system: 'Sistema y Doctor', chat: 'Chat' }[t]}
                   </button>
                 ))}
               </div>
-              <button className="ph-ico" onClick={() => p.onSheet(null)} aria-label="Close"><X size={22} /></button>
+              <button className="ph-ico" onClick={() => p.onSheet(null)} aria-label="Cerrar"><X size={22} /></button>
             </header>
             <div className="ph-body" ref={chatRef} role="tabpanel">
               {p.sheet === 'system' && p.system}
@@ -178,38 +207,31 @@ export function PhoneHud(p: {
                 (log.length ? (
                   log.map((l, i) => <p key={i} className={`ph-msg ph-${l.role}`}>{l.text || '···'}</p>)
                 ) : (
-                  <p className="ph-empty">Your chats with Axis Utron show up here.</p>
+                  <p className="ph-empty">Tus conversaciones con AXIS aparecerán aquí.</p>
                 ))}
-              {p.sheet === 'activity' && p.activity}
-              {p.sheet === 'pc' && p.pc}
             </div>
           </section>
         </div>
       )}
 
-      {p.pilotCard && (
-        <div className="ph-scrim" onClick={() => p.onPilotCard('close')}>
-          <section className="ph-sheet ph-pilot" role="dialog" aria-label="Axis Pilot" onClick={(e) => e.stopPropagation()}>
+      {p.accessCard && (
+        <div className="ph-scrim" onClick={() => p.onAccessCard('close')}>
+          <section className="ph-sheet ph-pilot" role="dialog" aria-label="AXIS Control Accesibilidad" onClick={(e) => e.stopPropagation()}>
             <header>
-              <h2>Axis Pilot · Control HyperOS 4.0</h2>
-              <button className="ph-ico" onClick={() => p.onPilotCard('close')} aria-label="Close"><X size={22} /></button>
+              <h2>AXIS Control · Accesibilidad Android</h2>
+              <button className="ph-ico" onClick={() => p.onAccessCard('close')} aria-label="Cerrar"><X size={22} /></button>
             </header>
-            {p.pilotCard === 'old' ? (
-              <p>Axis Pilot necesita Android 11 o superior.</p>
-            ) : p.pilotCard === 'off' ? (
-              <>
-                <p><b>Axis Pro &amp; Pilot</b> están completamente liberados. Solo falta activar el servicio de Accesibilidad <b>Ultron Pilot</b> una vez en tu teléfono:</p>
-                <p className="ph-fine">En HyperOS 4.0 (Poco F8 Pro): si el interruptor sale gris, toca primero “1. Ajustes restringidos” → menú ⋮ arriba a la derecha → “Permitir ajustes restringidos”.</p>
-                <div className="ph-give">
-                  <button onClick={() => void openHyperOsSetting('app_info')}>1. Ajustes restringidos</button>
-                  <button onClick={() => p.onPilotCard('approvals')}>Centro de permisos</button>
-                </div>
-                <button className="ph-start" onClick={() => (p.onPilotCard('close'), void allowPilot())}>2. Activar Axis Pilot (Accesibilidad)</button>
-              </>
+            {p.accessCard === 'old' ? (
+              <p>El control táctil y el Modo Guía necesitan Android 11 o superior.</p>
             ) : (
               <>
-                <p className="ph-fine">Axis Pilot lee tu pantalla y ejecuta acciones seguras en tus apps. Nunca escribe contraseñas ni entra a apps bancarias. Toca STOP para detenerlo.</p>
-                <button className="ph-start" onClick={() => p.onPilotCard('start')}>Activar Axis Pilot</button>
+                <p>Para que <b>AXIS</b> opere tus apps o dibuje guías visuales en pantalla, activa una sola vez <b>AXIS Control</b> en Accesibilidad:</p>
+                <p className="ph-fine">En HyperOS 4.0: si el interruptor sale gris, toca primero “1. Ajustes restringidos” → menú ⋮ arriba a la derecha → “Permitir ajustes restringidos”.</p>
+                <div className="ph-give">
+                  <button onClick={() => void openHyperOsSetting('app_info')}>1. Ajustes restringidos</button>
+                  <button onClick={() => p.onAccessCard('approvals')}>Centro de permisos</button>
+                </div>
+                <button className="ph-start" onClick={() => (p.onAccessCard('close'), void allowPilot())}>2. Activar AXIS Control</button>
               </>
             )}
           </section>
@@ -222,7 +244,7 @@ export function PhoneHud(p: {
 const CSS = `
 .jv-phone{--text:#fff3f0;--muted:#cdaea9;--glass:rgba(34,12,12,.62);--edge:rgba(255,255,255,.13);--warm:#ff9a5a;--spring:cubic-bezier(.2,.9,.25,1.15);
   background:#050102;font-family:"Geist Variable",Roboto,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
-.jv-phone .jv-splash .jv-brand{font:300 30px/1 "Geist Variable",sans-serif;letter-spacing:.34em;margin-right:-.34em}
+.jv-phone .jv-splash .jv-brand{font:300 32px/1 "Geist Variable",sans-serif;letter-spacing:.38em;margin-right:-.38em}
 .jv-phone .jv-splash .jv-sub{font-family:"Geist Variable",sans-serif}
 .jv-phone button:active{opacity:.65}
 .jv-phone .jv-grid{display:none}
@@ -238,46 +260,49 @@ const CSS = `
 .jv-thinking .ph-aura::before,.jv-thinking .ph-aura::after{animation-duration:2.4s}
 @keyframes ph-drift{from{transform:translate3d(-7%,4%,0) scale(1)}to{transform:translate3d(9%,-7%,0) scale(1.12)}}
 .jv-look-humanoid .ph-aura{opacity:.35}
-.ph-top{display:flex;align-items:center;gap:4px;padding:8px 10px 8px 18px}
+.ph-top{display:flex;align-items:center;gap:4px;padding:8px 10px 6px 18px}
 .ph-id{flex:1;min-width:0}
-.ph-id b{display:block;font-weight:600;font-size:14px;letter-spacing:.16em;white-space:nowrap}
+.ph-id b{display:block;font-weight:600;font-size:16px;letter-spacing:.26em;white-space:nowrap}
 .ph-id span{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:12px;color:var(--muted);white-space:nowrap}
 .ph-id span::before{content:"";width:7px;height:7px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
 .ph-id span.on::before{border-color:#4be08a;background:#4be08a}
+.ph-modebar{align-self:center;display:inline-flex;gap:4px;padding:4px;margin:2px 0 4px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--edge)}
+.ph-modebar button{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 13px;border:0;border-radius:99px;background:none;color:var(--muted);font:500 12px "Geist Variable",sans-serif;transition:background .2s,color .2s}
+.ph-modebar button.on{background:var(--text);color:#1a0505}
+.ph-modebar button.on.live{background:linear-gradient(135deg,var(--acc),#ff6a3d);color:#fff}
 .ph-ico{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;color:var(--text);transition:background .2s,opacity .12s}
 .ph-ico.on{background:var(--text);color:#1a0505}
 .ph-dot{position:relative}.ph-dot::after{content:"";position:absolute;top:10px;right:10px;width:9px;height:9px;border-radius:50%;background:color-mix(in srgb,var(--acc) 60%,var(--warm));box-shadow:0 0 0 2px #050102}
-.ph-core{align-self:center;flex:0 1 auto;display:block;width:min(100vw,50dvh);aspect-ratio:1;min-height:0;margin:auto 0 0;padding:0;border:0;background:none;border-radius:50%}
+.ph-core{align-self:center;flex:0 1 auto;display:block;width:min(92vw,44dvh);aspect-ratio:1;min-height:0;margin:auto 0 0;padding:0;border:0;background:none;border-radius:50%}
 .ph-core .jv-canvas{position:absolute;inset:0;width:100%;height:100%}
-/* no taps: as it turns, the ring's square corners reach over the top buttons */
 .ph-core svg{pointer-events:none;position:absolute;inset:3%;width:94%;height:94%;fill:none;stroke:var(--acc);opacity:.34;animation:jv-rot 90s linear infinite;transition:opacity .5s}
 .ph-core svg .arc{opacity:0;transition:opacity .4s;transform-origin:center;stroke:var(--warm);stroke-linecap:round}
 .jv-thinking .ph-core svg{opacity:.8}
 .jv-thinking .ph-core svg .arc{opacity:1;animation:jv-rot 1.3s linear infinite}
 .jv-look-humanoid .ph-core{opacity:0;flex:1 1 auto;height:0}
 .jv-look-humanoid .ph::after{content:"";position:absolute;inset:auto 0 0;height:52%;z-index:-1;background:linear-gradient(transparent,rgba(5,1,2,.92) 62%);pointer-events:none}
-.ph-say{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;padding:4px 26px 18px;margin-bottom:auto;text-align:center}
+.ph-say{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;padding:4px 26px 14px;margin-bottom:auto;text-align:center}
 .jv-look-humanoid .ph-say{margin-bottom:0}
-.ph-state{margin:0 0 10px;font-size:14px;color:var(--muted)}
+.ph-state{margin:0 0 8px;font-size:13px;color:var(--muted)}
 .jv-listening .ph-state,.jv-speaking .ph-state{color:color-mix(in srgb,var(--acc) 45%,#fff)}
 .ph-head{margin:0;max-width:34ch;min-height:0;overflow-y:auto;overflow-wrap:anywhere;text-wrap:balance;font-weight:300;letter-spacing:-.02em;color:var(--text);scrollbar-width:none;animation:ph-up .5s var(--spring)}
-.ph-l{font-size:33px;line-height:1.16}.ph-m{font-size:23px;line-height:1.32;letter-spacing:-.01em}.ph-s{max-height:30dvh;font-size:18px;line-height:1.45;font-weight:400;letter-spacing:0;text-wrap:pretty}
+.ph-l{font-size:31px;line-height:1.16}.ph-m{font-size:22px;line-height:1.32;letter-spacing:-.01em}.ph-s{max-height:30dvh;font-size:17px;line-height:1.45;font-weight:400;letter-spacing:0;text-wrap:pretty}
 .ph-wait{background:linear-gradient(100deg,rgba(255,243,240,.62) 35%,#fff 50%,rgba(255,243,240,.62) 65%) 0/260% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:ph-shine 1.7s linear infinite}
 @keyframes ph-shine{from{background-position:130% 0}to{background-position:-30% 0}}
 @keyframes ph-up{from{opacity:0;transform:translateY(14px)}}
-.ph-note{margin:14px 0 0;padding:10px 16px;border-radius:16px;background:var(--glass);font-size:14px;line-height:1.45;color:var(--text)}
-.ph-ideas{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 16px 14px;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px}
-.ph-ideas button,.pv-asks button{flex:none;display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 18px;border:1px solid var(--edge);border-radius:24px;background:var(--glass);color:var(--text);font:400 15px "Geist Variable",sans-serif;scroll-snap-align:start}
-.ph-dock{flex:none;display:flex;align-items:center;gap:4px;margin:0 14px 6px;padding:7px;border-radius:36px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px var(--edge),0 12px 40px rgba(0,0,0,.5)}
+.ph-note{margin:12px 0 0;padding:10px 16px;border-radius:16px;background:var(--glass);font-size:14px;line-height:1.45;color:var(--text)}
+.ph-ideas{flex:none;display:flex;gap:8px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px}
+.ph-ideas button,.pv-asks button{flex:none;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border:1px solid var(--edge);border-radius:22px;background:var(--glass);color:var(--text);font:400 14px "Geist Variable",sans-serif;scroll-snap-align:start}
+.ph-dock{flex:none;display:flex;align-items:center;gap:6px;margin:0 14px 6px;padding:7px;border-radius:36px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.5);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 0 0 1px var(--edge),0 12px 40px rgba(0,0,0,.5)}
 .ph-dock::before{content:"";position:absolute;inset:-14px 6%;z-index:-1;border-radius:50px;background:linear-gradient(90deg,var(--acc),var(--warm),var(--acc)) 0/200% 100%;filter:blur(24px);opacity:.16;transition:opacity .5s;animation:ph-flow 5s linear infinite}
 .ph-dock-listening::before,.ph-dock-speaking::before{opacity:.45}
 .ph-dock-thinking::before{opacity:.5;animation-duration:1.4s}
 @keyframes ph-flow{to{background-position:200% 0}}
-.ph-dock input{flex:1;min-width:0;height:56px;padding:0 6px;border:0;background:none;color:var(--text);font:400 17px "Geist Variable",sans-serif}
+.ph-dock input{flex:1;min-width:0;height:54px;padding:0 8px;border:0;background:none;color:var(--text);font:400 16px "Geist Variable",sans-serif}
 .ph-dock input:focus-visible{outline:none!important}
 .ph-dock:focus-within{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 70%,#fff),0 12px 40px rgba(0,0,0,.5)}
 .ph-dock input::placeholder{color:var(--muted);opacity:1}
-.ph-go{flex:none;display:grid;place-items:center;width:56px;height:56px;padding:0;border:0;border-radius:50%;color:#fff;background:linear-gradient(150deg,color-mix(in srgb,var(--acc) 78%,var(--warm)),color-mix(in srgb,var(--acc) 72%,#000));box-shadow:inset 0 1px 1px rgba(255,255,255,.4);transition:border-radius .35s var(--spring)}
+.ph-go{flex:none;display:grid;place-items:center;width:54px;height:54px;padding:0;border:0;border-radius:50%;color:#fff;background:linear-gradient(150deg,color-mix(in srgb,var(--acc) 78%,var(--warm)),color-mix(in srgb,var(--acc) 72%,#000));box-shadow:inset 0 1px 1px rgba(255,255,255,.4);transition:border-radius .35s var(--spring)}
 .ph-dock-thinking .ph-go,.ph-dock-speaking .ph-go{border-radius:19px}
 .ph-bars{display:flex;align-items:center;gap:4px;height:24px}
 .ph-bars i{width:4px;height:100%;border-radius:2px;background:#fff;transform:scaleY(.3);animation:ph-bar .8s ease-in-out infinite alternate}
@@ -288,7 +313,7 @@ const CSS = `
 @keyframes ph-rise{from{transform:translateY(100%)}}
 .ph-sheet>header{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 10px 16px}
 .ph-tabs{display:flex;padding:4px;border-radius:28px;background:rgba(255,255,255,.07)}
-.ph-tabs button{min-height:48px;padding:0 17px;border:0;border-radius:24px;background:none;color:var(--muted);font:500 15px "Geist Variable",sans-serif;transition:background .25s,color .25s}
+.ph-tabs button{min-height:46px;padding:0 18px;border:0;border-radius:24px;background:none;color:var(--muted);font:500 15px "Geist Variable",sans-serif;transition:background .25s,color .25s}
 .ph-tabs button[aria-selected=true],.ph-tabs button[aria-pressed=true]{background:var(--text);color:#1a0505}
 .ph-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px;padding:8px 18px max(env(safe-area-inset-bottom),24px)}
 .ph-msg{flex:none;margin:0;max-width:86%;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
@@ -302,13 +327,7 @@ const CSS = `
 .ph-give button{flex:1;height:48px;border:1px solid var(--edge);border-radius:24px;background:var(--glass);color:var(--text);font:500 15px "Geist Variable",sans-serif}
 .ph-start{height:54px;margin:0 16px;border:0;border-radius:27px;background:var(--text);color:#1a0505;font:600 17px "Geist Variable",sans-serif}
 .ph-empty{margin:auto;max-width:28ch;text-align:center;font-size:16px;line-height:1.5;color:var(--muted)}
-.ph-body .jv-feed{max-height:none;gap:16px}
-.ph-body .jv-feed b,.ph-body .jv-feed time,.ph-body .jv-meter span,.ph-body .jv-meter b,.ph-body dt{font-family:"Geist Variable",sans-serif;font-size:14px;letter-spacing:0;text-transform:none}
-.ph-body .jv-feed b{color:var(--text)}.ph-body .jv-feed span{font-size:14px}
-.ph-body .jv-meters{grid-template-columns:1fr;gap:18px}
-.ph-body dl{display:grid;grid-template-columns:auto 1fr;gap:12px;margin:10px 0 0;font-size:15px}
-.ph-body dt{color:var(--muted)}.ph-body dd{margin:0;text-align:right;overflow-wrap:anywhere}
-.ph-seeing .ph-core,.ph-seeing .ph-aura,.ph-seeing .ph-top{display:none}
+.ph-seeing .ph-core,.ph-seeing .ph-aura,.ph-seeing .ph-top,.ph-seeing .ph-modebar{display:none}
 .ph-seeing{pointer-events:none;justify-content:flex-end}.ph-seeing>*{pointer-events:auto}
 .ph-seeing .ph-say{margin:0 14px 78px;padding:16px 20px;border-radius:26px;background:rgba(14,4,4,.78);text-align:left;align-items:flex-start}
 .ph-seeing .ph-head{max-width:none;font-size:18px;line-height:1.42;font-weight:400;letter-spacing:0;max-height:30dvh;text-wrap:pretty}
@@ -333,7 +352,7 @@ const CSS = `
 .jv-phone .jv-drawer .jv-hint{font-size:15px;line-height:1.45}
 .jv-phone .jv-swatches{justify-content:space-between;gap:4px}
 .ph-ideas::-webkit-scrollbar,.ph-head::-webkit-scrollbar,.pv-asks::-webkit-scrollbar{display:none}
-@media (max-height:640px){.ph-ideas{display:none}.ph-l{font-size:24px}} /* the keyboard is open */
+@media (max-height:640px){.ph-ideas{display:none}.ph-l{font-size:24px}}
 @media (orientation:landscape) and (max-height:520px){.ph-core{width:min(38vw,42dvh)}.ph-ideas{display:none}.ph-l{font-size:24px}}
 @media (prefers-reduced-motion:reduce){.ph *,.ph *::before,.ph *::after{animation:none!important}.ph-wait{background:none;color:var(--text)}}
 `;

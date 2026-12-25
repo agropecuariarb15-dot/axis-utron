@@ -149,6 +149,99 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
+    /** Freefall-inspired 1-tap AXIS Doctor: verifies every Android/HyperOS 4.0 subsystem in plain language. */
+    @Command
+    fun doctor(invoke: Invoke) {
+        try {
+            val tel = collectTelemetry()
+            val ag = tel.getJSONObject("agent")
+            val dev = tel.getJSONObject("device")
+            val net = tel.getJSONObject("network")
+            val speechServices = runCatching {
+                activity.packageManager.queryIntentServices(Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0)
+                    .mapNotNull { it.serviceInfo?.let { s -> s.packageName to s.name } }
+            }.getOrDefault(emptyList())
+            val onDevice = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(activity) }.getOrDefault(false)
+            val engines = VoiceRules.buildEngineChain(speechServices, activity.packageName, onDevice)
+            val hasSpeechEngine = engines.any { it is SpeechEngineChoice.Service || it is SpeechEngineChoice.OnDevice }
+
+            val checks = JSArray()
+            fun addCheck(id: String, name: String, ok: Boolean, detail: String, fixTarget: String = "") {
+                checks.put(JSObject().apply {
+                    put("id", id)
+                    put("name", name)
+                    put("ok", ok)
+                    put("detail", detail)
+                    put("fixTarget", fixTarget)
+                })
+            }
+
+            addCheck(
+                "mic",
+                "Micrófono y motor de voz",
+                ag.optBoolean("micGranted") && hasSpeechEngine,
+                if (!ag.optBoolean("micGranted")) "Falta permiso de micrófono"
+                else if (!hasSpeechEngine) "Sin servicio de reconocimiento de voz"
+                else if (onDevice) "Listo (Google + respaldo offline On-Device)"
+                else "Listo (motor Google Speech)",
+                if (!ag.optBoolean("micGranted")) "core" else "",
+            )
+            addCheck(
+                "axis_control",
+                "AXIS Control (Accesibilidad)",
+                ag.optBoolean("pilotEnabled"),
+                if (ag.optBoolean("pilotEnabled")) "Activo: control de apps, Modo Guía y capturas listos"
+                else "Desactivado: habilita Ajustes restringidos y luego AXIS Control",
+                "accessibility",
+            )
+            addCheck(
+                "battery",
+                "Batería HyperOS 4.0",
+                ag.optBoolean("ignoringBatteryOpt"),
+                if (ag.optBoolean("ignoringBatteryOpt")) "Sin restricciones (no se congela en 2º plano)"
+                else "Con restricciones: exime a AXIS para evitar cortes",
+                "battery_saver",
+            )
+            addCheck(
+                "system_write",
+                "Ajustes del sistema y No Molestar",
+                ag.optBoolean("canWriteSettings") && ag.optBoolean("dndAccess"),
+                if (ag.optBoolean("canWriteSettings") && ag.optBoolean("dndAccess")) "Brillo, pantalla y No Molestar activos"
+                else "Falta permiso de brillo o No Molestar",
+                if (!ag.optBoolean("canWriteSettings")) "write_settings" else "dnd_access",
+            )
+            addCheck(
+                "notifications",
+                "Notificaciones y Agente 2º plano",
+                ag.optBoolean("notificationsGranted") && ag.optBoolean("notificationAccess"),
+                if (ag.optBoolean("notificationsGranted") && ag.optBoolean("notificationAccess")) "Lectura segura (con privacidad OTP) activa"
+                else "Activa acceso a notificaciones para leer y limpiar alertas",
+                "notification_access",
+            )
+            addCheck(
+                "network",
+                "Conectividad (${dev.optString("displayModel", Build.MODEL)})",
+                net.optBoolean("connected"),
+                if (net.optBoolean("connected")) "Conectado vía ${net.optString("type")} · ${dev.optString("osLabel")}"
+                else "Sin conexión (solo comandos locales y Gemma offline)",
+                "internet_panel",
+            )
+
+            var passed = 0
+            for (i in 0 until checks.length()) if (checks.getJSONObject(i).optBoolean("ok")) passed++
+            invoke.resolve(JSObject().apply {
+                put("passed", passed)
+                put("total", checks.length())
+                put("device", dev.optString("displayModel", Build.MODEL))
+                put("os", dev.optString("osLabel"))
+                put("checks", checks)
+            })
+        } catch (e: Exception) {
+            invoke.reject("Axis Doctor failed: ${e.message}")
+        }
+    }
+
     @Command
     fun control(invoke: Invoke) {
         val a = invoke.parseArgs(SystemControlArgs::class.java)
@@ -394,8 +487,8 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private fun setDnd(mode: String, es: Boolean): Triple<Boolean, String, String?> {
         if (!notifications.isNotificationPolicyAccessGranted) {
             openTarget("dnd_access", "")
-            val msg = if (es) "Activa el permiso de No Molestar para Ultron en la pantalla abierta."
-            else "Please grant Do Not Disturb access to Ultron on the screen opened."
+            val msg = if (es) "Activa el permiso de No Molestar para AXIS en la pantalla abierta."
+            else "Please grant Do Not Disturb access to AXIS on the screen opened."
             return Triple(false, msg, null)
         }
         val currentOn = notifications.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
@@ -475,8 +568,8 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private fun readNotificationsSummary(es: Boolean): Triple<Boolean, String, String?> {
         if (!UltronNotificationListener.isEnabled(activity)) {
             openTarget("notification_access", "")
-            val msg = if (es) "Activa el acceso a notificaciones para Ultron en la pantalla abierta."
-            else "Please grant Notification Access to Ultron on the screen opened."
+            val msg = if (es) "Activa el acceso a notificaciones para AXIS en la pantalla abierta."
+            else "Please grant Notification Access to AXIS on the screen opened."
             return Triple(false, msg, null)
         }
         val items = UltronNotificationListener.snapshot(6)
@@ -506,8 +599,8 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private fun doGlobalAction(action: String, es: Boolean): Triple<Boolean, String, String?> {
         val service = PilotService.on
         if (service == null) {
-            val msg = if (es) "Activa Ultron Pilot en Accesibilidad de HyperOS para usar acciones del sistema como captura, bloqueo o centro de control."
-            else "Enable Ultron Pilot in Android Accessibility settings to use system actions like screenshot, lock, or control center."
+            val msg = if (es) "Activa AXIS Control en Accesibilidad de HyperOS para usar acciones del sistema como captura, bloqueo o centro de control."
+            else "Enable AXIS Control in Android Accessibility settings to use system actions like screenshot, lock, or control center."
             return Triple(false, msg, null)
         }
         val ok = service.doGlobalAction(action)
@@ -532,7 +625,7 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
     private fun readCurrentScreen(es: Boolean): Triple<Boolean, String, String?> {
         val service = PilotService.on ?: return Triple(
             false,
-            if (es) "Activa Ultron Pilot en Accesibilidad para leer la pantalla." else "Enable Ultron Pilot in Accessibility to read the screen.",
+            if (es) "Activa AXIS Control en Accesibilidad para leer la pantalla." else "Enable AXIS Control in Accessibility to read the screen.",
             null,
         )
         val text = service.snapshotScreen()
@@ -551,7 +644,7 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun writeClipboard(text: String, es: Boolean): Triple<Boolean, String, String?> {
         val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("Ultron", text))
+        cm.setPrimaryClip(ClipData.newPlainText("AXIS", text))
         return Triple(true, if (es) "Copiado al portapapeles." else "Copied to clipboard.", null)
     }
 
@@ -618,7 +711,7 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
                 val ok = tryStart(
                     Intent().setComponent(ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity"))
                         .putExtra("package_name", pkg)
-                        .putExtra("package_label", "Ultron"),
+                        .putExtra("package_label", "AXIS"),
                     Intent().setComponent(ComponentName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsContainerManagementActivity")),
                     Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
                     appInfo,

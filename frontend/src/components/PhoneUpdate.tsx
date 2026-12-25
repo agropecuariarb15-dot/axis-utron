@@ -95,19 +95,19 @@ export function UpdateSheet({ s }: { s: UpdateState }) {
           </svg>
           {loading ? <b>{percent}%</b> : step === 'ready' ? <Check size={34} aria-hidden /> : <ArrowDown size={34} aria-hidden />}
         </div>
-        <h2 id="up-title">Ultron {s.update.version} is here</h2>
-        <p className="ph-fine">You have {s.mine.split('-')[0]}. The download is {s.update.mb} MB.</p>
+        <h2 id="up-title">AXIS {s.update.version} está listo</h2>
+        <p className="ph-fine">Tienes {s.mine.split('-')[0]}. La descarga pesa {s.update.mb} MB.</p>
         {s.update.news.length > 0 && <ul>{s.update.news.map((n) => <li key={n}>{n}</li>)}</ul>}
         {step === 'failed' ? (
           <p className="up-error" role="alert">{s.error}</p>
         ) : (
-          <p className="ph-fine">{step === 'ready' ? 'Downloaded. Android asks you to confirm.' : 'Your settings, keys and memory stay. The first time, Android asks you to allow installs from Ultron.'}</p>
+          <p className="ph-fine">{step === 'ready' ? 'Descargado. Android te pedirá confirmar.' : 'Tus ajustes, llaves y memoria se mantienen. La primera vez, Android pide permitir instalaciones desde AXIS.'}</p>
         )}
         <div className="up-do">
           <button className="ph-start" disabled={loading} onClick={() => void s.go()}>
-            {loading ? 'Downloading' : step === 'ready' ? 'Install' : step === 'failed' ? 'Try again' : 'Install now'}
+            {loading ? 'Descargando' : step === 'ready' ? 'Instalar' : step === 'failed' ? 'Reintentar' : 'Instalar ahora'}
           </button>
-          <button className="up-later" autoFocus onClick={s.close}>{loading ? 'Hide' : 'Later'}</button>
+          <button className="up-later" autoFocus onClick={s.close}>{loading ? 'Ocultar' : 'Más tarde'}</button>
         </div>
       </section>
     </div>
@@ -118,19 +118,19 @@ export function UpdateSheet({ s }: { s: UpdateState }) {
 export function UpdateRow({ s }: { s: UpdateState }) {
   const found = !!s.update && s.step !== 'checking';
   const says = s.error && !found ? s.error
-    : s.step === 'checking' ? 'Checking…'
-    : s.step === 'loading' ? `Downloading ${s.update?.version}, ${s.percent}%`
-    : found ? `${s.update?.version} is ready for you`
-    : s.step === 'newest' ? 'You have the newest version'
-    : 'Ultron looks for updates by itself';
+    : s.step === 'checking' ? 'Buscando…'
+    : s.step === 'loading' ? `Descargando ${s.update?.version}, ${s.percent}%`
+    : found ? `${s.update?.version} disponible`
+    : s.step === 'newest' ? 'Tienes la versión más reciente'
+    : 'AXIS busca actualizaciones automáticamente';
   return (
     <div className={`up-row ${found ? 'on' : ''}`}>
       <style>{CSS}</style>
       <span>
-        <b>Ultron {s.mine.split('-')[0]}</b>
+        <b>AXIS {s.mine.split('-')[0]}</b>
         <small role="status">{says}</small>
       </span>
-      <button className="jv-reset" disabled={s.step === 'checking'} onClick={found ? s.show : s.check}>{found ? 'Update' : 'Check for updates'}</button>
+      <button className="jv-reset" disabled={s.step === 'checking'} onClick={found ? s.show : s.check}>{found ? 'Actualizar' : 'Buscar actualizaciones'}</button>
     </div>
   );
 }

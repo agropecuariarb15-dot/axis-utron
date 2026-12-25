@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, KeyRound, Monitor, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, Check, KeyRound, Smartphone, X } from 'lucide-react';
 import { cloudNames, copyPcKeys, errorText, forgetPaidPcKeys, FREE, gemmaDelete, gemmaGet, gemmaState, keyOwner, openKeyPage, pasteKey, pcKeys, tryKey, type GemmaState, type Paid, type Provider } from '../lib/brain';
 import type { PhoneLink } from '../lib/phone';
 
@@ -27,46 +27,42 @@ export function useGemma(): GemmaState | null {
   return gemma;
 }
 
-/** First run on the phone: three ways, none needs the others. Later the same steps are pages in Settings. */
-export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: SetupStep) => void; onSave: (l: PhoneLink) => void; onScan: () => void; onClose: () => void }) {
+/** First run on Android: choose how AXIS thinks (cloud API key or local Gemma). */
+export function PhoneSetup(p: { link: PhoneLink; step: SetupStep; onStep: (s: SetupStep) => void; onSave: (l: PhoneLink) => void; onScan?: () => void; onClose: () => void }) {
   const { link, step, onStep: setStep } = p;
   const gemma = useGemma();
   const clouds = cloudNames(link);
   const ready = clouds.length > 0 || gemma?.state === 'ready';
   return (
-    <div className="pu" role="dialog" aria-modal="true" aria-label="Set up Ultron">
+    <div className="pu" role="dialog" aria-modal="true" aria-label="Configurar AXIS">
       <header>
         {step === 'start' ? <span /> : <button className="ph-ico" onClick={() => setStep('start')} aria-label="Back"><ArrowLeft size={24} /></button>}
         <button className="ph-ico" onClick={p.onClose} aria-label="Close setup"><X size={24} /></button>
       </header>
       {step === 'start' && (
         <>
-          <h2>How should I think?</h2>
-          <p>Pick one. Each has a free way, and you can add the others later.</p>
-          <button className="pu-way" onClick={p.onScan}>
-            <Monitor size={26} aria-hidden />
-            <span><b>Link my PC</b><small>Already use Ultron there? Scan its code. Your AI keys and OmniRoute come along.</small></span>
-          </button>
+          <h2>¿Cómo debe pensar AXIS?</h2>
+          <p>Open-Axis · Solo para Android. Elige una llave gratuita (Google Gemini activa también la voz realista AXIS Live) o el modelo local sin internet.</p>
           <button className="pu-way" onClick={() => setStep('key')}>
             {clouds.length ? <Check size={26} aria-hidden /> : <KeyRound size={26} aria-hidden />}
-            <span><b>AI key</b><small>{clouds.length ? `Ready: ${clouds.join(', ')}` : 'Free from OpenRouter, NVIDIA or Google. Or your own Claude or OpenAI.'}</small></span>
+            <span><b>Llave de IA (Gratis o Propia)</b><small>{clouds.length ? `Listo: ${clouds.join(', ')}` : 'Google Gemini (gratis + AXIS Live), OpenRouter, NVIDIA, OpenAI o Claude.'}</small></span>
           </button>
           <button className="pu-way" onClick={() => setStep('gemma')}>
             {gemma?.state === 'ready' ? <Check size={26} aria-hidden /> : <Smartphone size={26} aria-hidden />}
-            <span><b>On this phone</b><small>{gemma?.state === 'ready' ? 'Ready: Google Gemma' : 'Google Gemma. No key, private, works offline. 2.5 GB.'}</small></span>
+            <span><b>En este Android (Gemma local)</b><small>{gemma?.state === 'ready' ? 'Listo: Gemma en tu teléfono' : 'Sin llaves, 100% privado y funciona sin internet. 2.5 GB.'}</small></span>
           </button>
-          <button className={ready ? 'jv-reset jv-go' : 'jv-reset'} onClick={p.onClose}>{ready ? 'Done' : 'Later'}</button>
+          <button className={ready ? 'jv-reset jv-go' : 'jv-reset'} onClick={p.onClose}>{ready ? 'Listo' : 'Más tarde'}</button>
         </>
       )}
       {step === 'key' && (
         <>
-          <h2>Your AI keys</h2>
+          <h2>Tus llaves de IA</h2>
           <KeyStep link={link} onSave={p.onSave} />
         </>
       )}
       {step === 'gemma' && (
         <>
-          <h2>Gemma on this phone</h2>
+          <h2>Gemma en este Android</h2>
           <GemmaStep link={link} gemma={gemma} onSave={p.onSave} onDone={() => setStep('start')} />
         </>
       )}
@@ -212,7 +208,7 @@ export function GemmaStep({ link, gemma, onSave, onDone }: { link: PhoneLink; ge
         <>
           <progress max={100} value={s === 'checking' ? 100 : pct} aria-label="Gemma download" />
           <p role="status">
-            {s === 'checking' ? 'Checking the download…' : s === 'waiting' ? `Waiting for Wi‑Fi (${pct}%)` : `${pct}%. You can leave Ultron, it goes on.`}
+            {s === 'checking' ? 'Verificando descarga…' : s === 'waiting' ? `Esperando Wi‑Fi (${pct}%)` : `${pct}%. Puedes salir de AXIS, la descarga continúa.`}
           </p>
         </>
       )}

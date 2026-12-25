@@ -123,10 +123,10 @@ export function PhoneVision({ cam, onCam, onExit, onAsk }: { cam: Cam; onCam: (c
         const name = (e as Error).name;
         setNote(
           name === 'NotAllowedError'
-            ? 'Ultron needs the camera. Allow it in Android Settings, Apps, Ultron, Permissions.'
+            ? 'AXIS necesita la cámara. Permítela en Ajustes de Android -> Aplicaciones -> AXIS -> Permisos.'
             : name === 'OverconstrainedError' || name === 'NotFoundError'
-              ? `This phone has no ${cam === 'front' ? 'front' : 'back'} camera.`
-              : 'The camera didn’t start. Close other camera apps and try again.',
+              ? `Este Android no tiene cámara ${cam === 'front' ? 'frontal' : 'trasera'}.`
+              : 'La cámara no pudo iniciarse. Cierra otras apps de cámara e intenta de nuevo.',
         );
       }
     })();

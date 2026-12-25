@@ -178,7 +178,7 @@ const RULES: Rule[] = [
     (m) => ({ action: 'sys_notif_clear', lang: /notificaciones|borra|limpia|elimina/i.test(m[0]) ? 'es' : 'en' }),
   ],
   [
-    '(?:start|enable|activate|stop|disable) (?:the )?(?:background agent|agent service|ultron agent)|(?:activa|activar|inicia|iniciar|det[eé]n|detener|apaga|apagar|desactiva)(?: el)? agente(?: en segundo plano)?',
+    '(?:start|enable|activate|stop|disable) (?:the )?(?:background agent|agent service|axis agent)|(?:activa|activar|inicia|iniciar|det[eé]n|detener|apaga|apagar|desactiva)(?: el)? agente(?: axis)?(?: en segundo plano)?',
     (m) => ({
       action: 'sys_agent_bg',
       text: /stop|disable|det[eé]n|detener|apaga|desactiva/i.test(m[0]) ? 'stop' : 'start',
@@ -239,7 +239,7 @@ const RULES: Rule[] = [
 ];
 
 // Not \W: that also strips Hindi letters and vowel signs.
-const FILLER = /^[^\p{L}\p{M}\p{N}+]*((hey|ok|okay|oye|hola)\s+)?(ultron[\s,.!]+)?((please|can you|could you|por favor|puedes)\s+)*|([\s,]+(please|por favor|ultron|sir|se[ñn]or))*[^\p{L}\p{M}\p{N}%]*$/giu;
+const FILLER = /^[^\p{L}\p{M}\p{N}+]*((hey|ok|okay|oye|hola)\s+)?((?:axis|ultron)[\s,.!]+)?((please|can you|could you|por favor|puedes)\s+)*|([\s,]+(please|por favor|axis|ultron|sir|se[ñn]or))*[^\p{L}\p{M}\p{N}%]*$/giu;
 const ON_PHONE = /\s+(?:(?:on|in) (?:my |the |this )?(?:phone|mobile)|en (?:mi |el |este )?(?:tel[eé]fono|celular|m[oó]vil|poco))$/i;
 
 /** The command *said* is, or null when it is for the AI. *linked*: the PC does these, unless you say "on my phone". */

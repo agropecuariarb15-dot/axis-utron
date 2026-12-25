@@ -1,7 +1,16 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "default",
-  "description": "The Ultron HUD: core APIs and the phone own plugins",
+  "description": "AXIS (Open-Axis) Android HUD: core APIs and native Android plugins",
   "windows": ["main"],
-  "permissions": ["core:default", "ultronvoice:default", "ultronbrain:default", "ultronpilot:default", "ultroncommand:default", "ultronupdate:default", "ultronsystem:default"]
+  "permissions": [
+    "core:default",
+    "ultronvoice:default",
+    "ultronbrain:default",
+    "ultronpilot:default",
+    "ultroncommand:default",
+    "ultronupdate:default",
+    "ultronsystem:default",
+    "axislive:default"
+  ]
 }

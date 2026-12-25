@@ -27,21 +27,25 @@ import {
   listApps,
   listNotifications,
   openHyperOsSetting,
+  requestCorePermissions,
+  runAxisDoctor,
   startAgentService,
   stopAgentService,
   systemControl,
+  type AxisDoctorReport,
   type HyperOsTarget,
   type InstalledApp,
   type NotificationItem,
   type SystemTelemetry,
 } from '../lib/systemAgent';
 
-type SubTab = 'controls' | 'hyperos' | 'notifs' | 'apps';
+type SubTab = 'controls' | 'doctor' | 'hyperos' | 'notifs' | 'apps';
 
 export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) => void; onApprovals?: () => void }) {
   const es = (p.lang ?? 'es').startsWith('es');
   const [tab, setTab] = useState<SubTab>('controls');
   const [tel, setTel] = useState<SystemTelemetry | null>(null);
+  const [doc, setDoc] = useState<AxisDoctorReport | null>(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [bright, setBright] = useState(50);
@@ -71,6 +75,13 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
     setBusy(false);
   }, []);
 
+  const refreshDoctor = useCallback(async () => {
+    setBusy(true);
+    const rep = await runAxisDoctor();
+    if (rep) setDoc(rep);
+    setBusy(false);
+  }, []);
+
   const refreshNotifs = useCallback(async () => {
     const res = await listNotifications(20);
     setNotifEnabled(res.enabled);
@@ -83,7 +94,8 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
 
   useEffect(() => {
     if (tab === 'notifs') void refreshNotifs();
-  }, [tab, refreshNotifs]);
+    if (tab === 'doctor') void refreshDoctor();
+  }, [tab, refreshNotifs, refreshDoctor]);
 
   useEffect(() => {
     if (tab !== 'apps') return;
@@ -123,14 +135,14 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
         <div className="sys-hero-left">
           <div className="sys-badge">
             <Smartphone size={14} />
-            <span>{tel?.device.displayModel || 'Android Agent'}</span>
+            <span>{tel?.device.displayModel || 'AXIS Android'}</span>
           </div>
-          <p className="sys-os">{tel?.device.osLabel || 'Xiaomi HyperOS 4.0 · arm64-v8a'}</p>
+          <p className="sys-os">{tel?.device.osLabel || 'Open-Axis · HyperOS 4.0 · arm64-v8a'}</p>
           <p className="sys-sub">
             {tel
-              ? `${tel.device.abi} · ${tel.display.refreshRateHz}Hz · ${es ? 'Agente' : 'Readiness'} ${score}%`
+              ? `${tel.device.abi} · ${tel.display.refreshRateHz}Hz · AXIS ${score}%`
               : es
-                ? 'Cargando telemetría del sistema...'
+                ? 'Cargando telemetría de Android...'
                 : 'Loading live Android telemetry...'}
           </p>
         </div>
@@ -140,13 +152,13 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
               {es ? 'Permisos' : 'Approvals'}
             </button>
           )}
-          <button className="sys-icon-btn" onClick={() => void refresh()} aria-label={es ? 'Actualizar' : 'Refresh'}>
+          <button className="sys-icon-btn" onClick={() => void (tab === 'doctor' ? refreshDoctor() : refresh())} aria-label={es ? 'Actualizar' : 'Refresh'}>
             <RefreshCw size={18} className={busy ? 'sys-spin' : ''} />
           </button>
         </div>
       </div>
 
-      <div className="sys-bar-wrap" aria-label="Agent readiness">
+      <div className="sys-bar-wrap" aria-label="AXIS readiness">
         <div className="sys-bar-fill" style={{ width: `${score}%` }} />
       </div>
 
@@ -201,8 +213,11 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
         <button role="tab" aria-selected={tab === 'controls'} onClick={() => setTab('controls')}>
           <Sliders size={13} /> {es ? 'Control' : 'Controls'}
         </button>
+        <button role="tab" aria-selected={tab === 'doctor'} onClick={() => setTab('doctor')}>
+          <ShieldCheck size={13} /> Doctor
+        </button>
         <button role="tab" aria-selected={tab === 'hyperos'} onClick={() => setTab('hyperos')}>
-          <ShieldCheck size={13} /> HyperOS
+          <Cpu size={13} /> HyperOS
         </button>
         <button role="tab" aria-selected={tab === 'notifs'} onClick={() => setTab('notifs')}>
           <Bell size={13} /> {es ? 'Alertas' : 'Alerts'}
@@ -211,6 +226,42 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
           <Sparkles size={13} /> Apps
         </button>
       </div>
+
+      {tab === 'doctor' && (
+        <div className="sys-section">
+          <div className="sys-row-between">
+            <span className="sys-lbl">
+              AXIS Doctor {doc ? `(${doc.passed}/${doc.total} OK)` : ''}
+            </span>
+            <button className="sys-chip" onClick={() => void refreshDoctor()}>
+              {es ? 'Diagnosticar' : 'Run check'}
+            </button>
+          </div>
+          <div className="sys-list">
+            {doc ? (
+              doc.checks.map((c) => (
+                <CheckItem
+                  key={c.id}
+                  done={c.ok}
+                  title={c.name}
+                  desc={c.detail}
+                  cta={c.ok ? 'OK' : es ? 'Corregir' : 'Fix'}
+                  onClick={() => {
+                    if (c.ok) return;
+                    if (c.fixTarget === 'core') {
+                      void requestCorePermissions().then(() => void refreshDoctor());
+                    } else if (c.fixTarget) {
+                      void openLink(c.fixTarget as HyperOsTarget);
+                    }
+                  }}
+                />
+              ))
+            ) : (
+              <p className="sys-hint">{es ? 'Ejecutando diagnóstico del dispositivo...' : 'Running device diagnostic...'}</p>
+            )}
+          </div>
+        </div>
+      )}
 
       {tab === 'controls' && (
         <div className="sys-section">
@@ -304,8 +355,8 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
         <div className="sys-section">
           <p className="sys-hint">
             {es
-              ? 'Configuración recomendada para Xiaomi HyperOS 4.0 en POCO F8 Pro (con motor OpenPhoneUse + Ultron):'
-              : 'Recommended Xiaomi HyperOS 4.0 setup for POCO F8 Pro (OpenPhoneUse + Ultron engine):'}
+              ? 'Configuración recomendada para Xiaomi HyperOS 4.0 con el motor unificado AXIS:'
+              : 'Recommended Xiaomi HyperOS 4.0 setup for the unified AXIS engine:'}
           </p>
           <div className="sys-list">
             <CheckItem
@@ -317,22 +368,22 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
             />
             <CheckItem
               done={!!tel?.agent.pilotEnabled}
-              title={es ? '2. Accesibilidad: Ultron Pilot' : '2. Ultron Pilot Accessibility'}
-              desc={es ? 'Control táctil EdgeGuard, oclusión, capturas, bloqueo y gestos' : 'EdgeGuard touch engine, occlusion, screenshots, lock & gestures'}
+              title={es ? '2. Accesibilidad: AXIS Control' : '2. AXIS Control Accessibility'}
+              desc={es ? 'Control táctil EdgeGuard, Modo Guía visual, capturas, bloqueo y gestos' : 'EdgeGuard touch engine, visual Guide Mode, screenshots, lock & gestures'}
               cta={es ? 'Activar' : 'Enable'}
               onClick={() => void openLink('accessibility')}
             />
             <CheckItem
               done={!!tel?.agent.ignoringBatteryOpt}
               title={es ? '3. Inicio automático (HyperOS AutoStart)' : '3. HyperOS AutoStart'}
-              desc={es ? 'Permite a Ultron iniciar y mantenerse activo en HyperOS' : 'Allows Ultron to stay active across reboots on HyperOS'}
+              desc={es ? 'Permite a AXIS iniciar y mantenerse activo en HyperOS' : 'Allows AXIS to stay active across reboots on HyperOS'}
               cta={es ? 'Abrir' : 'Open'}
               onClick={() => void openLink('autostart')}
             />
             <CheckItem
               done={!!tel?.agent.ignoringBatteryOpt}
               title={es ? '4. Batería: Sin restricciones' : '4. Battery: No Restrictions'}
-              desc={es ? 'Evita que HyperOS cierre el agente personal en segundo plano' : 'Prevents HyperOS PowerKeeper from killing Ultron'}
+              desc={es ? 'Evita que HyperOS cierre a AXIS en segundo plano' : 'Prevents HyperOS PowerKeeper from killing AXIS'}
               cta={es ? 'Eximir' : 'Exempt'}
               onClick={() => void openLink('battery_saver')}
             />
@@ -365,9 +416,9 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
               onClick={() => void openLink('notification_access')}
             />
             <CheckItem
-              done={false}
+              done={!!tel?.agent.isDefaultAssistant}
               title={es ? '9. Asistente digital predeterminado' : '9. Default Digital Assistant'}
-              desc={es ? 'Elige Ultron para invocarlo manteniendo el botón de encendido' : 'Choose Ultron to launch by long-pressing Power on POCO F8 Pro'}
+              desc={es ? 'Elige AXIS para invocarlo manteniendo el botón de encendido' : 'Choose AXIS to launch by long-pressing Power'}
               cta={es ? 'Elegir' : 'Choose'}
               onClick={() => void openLink('default_assistant')}
             />
@@ -392,8 +443,8 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
                 <b>{es ? 'Acceso a notificaciones desactivado' : 'Notification Access is off'}</b>
                 <small>
                   {es
-                    ? 'Actívalo para que Ultron lea y limpie alertas (los códigos OTP se ocultan automáticamente).'
-                    : 'Enable it so Ultron can read & clear alerts (OTP codes are masked automatically).'}
+                    ? 'Actívalo para que AXIS lea y limpie alertas (los códigos OTP se ocultan automáticamente).'
+                    : 'Enable it so AXIS can read & clear alerts (OTP codes are masked automatically).'}
                 </small>
               </div>
               <button onClick={() => void openLink('notification_access')}>{es ? 'Activar' : 'Enable'}</button>
@@ -453,7 +504,7 @@ export function PhoneSystemPanel(p: { lang?: string; onStatus?: (msg: string) =>
             <input
               value={appQuery}
               onChange={(e) => setAppQuery(e.target.value)}
-              placeholder={es ? 'Buscar app en el POCO F8 Pro...' : 'Search installed apps...'}
+              placeholder={es ? 'Buscar app en tu Android...' : 'Search installed apps...'}
             />
           </div>
           <div className="sys-apps">
@@ -517,8 +568,8 @@ const SYS_CSS = `
 .sys-card-top{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted,#cdaea9);text-transform:uppercase;letter-spacing:.05em}
 .sys-card strong{font-size:18px;font-weight:600;color:#fff}
 .sys-card small{font-size:11px;color:var(--muted,#cdaea9)}
-.sys-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:4px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)}
-.sys-tabs button{display:flex;align-items:center;justify-content:center;gap:4px;padding:8px 4px;border:0;border-radius:10px;background:transparent;color:var(--muted,#cdaea9);font-size:11px;font-weight:500}
+.sys-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding:4px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)}
+.sys-tabs button{display:flex;align-items:center;justify-content:center;gap:3px;padding:8px 2px;border:0;border-radius:10px;background:transparent;color:var(--muted,#cdaea9);font-size:10px;font-weight:500}
 .sys-tabs button[aria-selected="true"]{background:var(--text,#fff3f0);color:#1a0505}
 .sys-section{display:flex;flex-direction:column;gap:10px}
 .sys-slider-card{padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);display:flex;flex-direction:column;gap:8px}

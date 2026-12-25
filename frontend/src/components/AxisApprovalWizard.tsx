@@ -33,10 +33,9 @@ type Item = {
 };
 
 /**
- * Startup Approval Center for Axis Utron (Axis Pro + Pilot + HyperOS 4.0).
- * Appears automatically on first launch on Android (and can be reopened anytime)
- * so the user can approve runtime + HyperOS 4.0 Accessibility/system permissions
- * in one clean guided flow with live status updates when returning from Settings.
+ * Startup Approval Center for AXIS (Open-Axis · Solo para Android · Eduardo Pecchio).
+ * Appears automatically on first launch so the user can approve runtime + HyperOS 4.0
+ * Accessibility and system permissions in one guided flow with live status updates.
  */
 export function AxisApprovalWizard(p: {
   lang?: string;
@@ -119,17 +118,17 @@ export function AxisApprovalWizard(p: {
     {
       id: 'accessibility',
       done: !!ag?.pilotEnabled,
-      titleEs: '2. Accesibilidad · Axis Pilot',
-      titleEn: '2. Accessibility · Axis Pilot',
-      descEs: 'Control táctil en apps, lectura de pantalla, capturas, bloqueo y gestos EdgeGuard.',
-      descEn: 'Touch automation across apps, screen reading, screenshots, lock & EdgeGuard gestures.',
+      titleEs: '2. Accesibilidad · AXIS Control',
+      titleEn: '2. Accessibility · AXIS Control',
+      descEs: 'Control táctil en apps, Modo Guía visual, lectura de pantalla, capturas, bloqueo y gestos EdgeGuard.',
+      descEn: 'Touch automation, visual Guide Mode, screen reading, screenshots, lock & EdgeGuard gestures.',
       ctaEs: ag?.pilotEnabled ? 'Activo' : 'Activar',
       ctaEn: ag?.pilotEnabled ? 'Active' : 'Enable',
       onAction: () =>
         void openStep(
           'accessibility',
-          'Entra en "Apps descargadas" → "Ultron Pilot" → Activar.',
-          'Open "Downloaded apps" → "Ultron Pilot" → Switch ON.',
+          'Entra en "Apps descargadas" → "AXIS Control" → Activar.',
+          'Open "Downloaded apps" → "AXIS Control" → Switch ON.',
         ),
     },
     {
@@ -137,15 +136,15 @@ export function AxisApprovalWizard(p: {
       done: !!ag?.ignoringBatteryOpt && !!ag?.foregroundRunning,
       titleEs: '3. Inicio automático (HyperOS AutoStart)',
       titleEn: '3. HyperOS AutoStart',
-      descEs: 'Mantiene a Axis Utron listo tras reiniciar y evita cierres del sistema Xiaomi.',
-      descEn: 'Keeps Axis Utron ready across reboots and prevents Xiaomi background kills.',
+      descEs: 'Mantiene a AXIS listo tras reiniciar y evita cierres del sistema Xiaomi.',
+      descEn: 'Keeps AXIS ready across reboots and prevents Xiaomi background kills.',
       ctaEs: 'Abrir',
       ctaEn: 'Open',
       onAction: () =>
         void openStep(
           'autostart',
-          'Activa el interruptor de Inicio automático para Axis Utron.',
-          'Switch on AutoStart for Axis Utron.',
+          'Activa el interruptor de Inicio automático para AXIS.',
+          'Switch on AutoStart for AXIS.',
         ),
     },
     {
@@ -153,15 +152,15 @@ export function AxisApprovalWizard(p: {
       done: !!ag?.ignoringBatteryOpt,
       titleEs: '4. Batería sin restricciones',
       titleEn: '4. Battery: No restrictions',
-      descEs: 'Evita que HyperOS PowerKeeper congele el micrófono, voz o agente en segundo plano.',
-      descEn: 'Prevents HyperOS PowerKeeper from freezing voice or background agent.',
+      descEs: 'Evita que HyperOS PowerKeeper congele el micrófono, AXIS Live o el agente en segundo plano.',
+      descEn: 'Prevents HyperOS PowerKeeper from freezing voice, AXIS Live, or background agent.',
       ctaEs: ag?.ignoringBatteryOpt ? 'Listo' : 'Eximir',
       ctaEn: ag?.ignoringBatteryOpt ? 'Done' : 'Exempt',
       onAction: () =>
         void openStep(
           'battery_saver',
-          'Acepta excluir a Axis Utron del ahorro de batería.',
-          'Allow Axis Utron to ignore battery optimizations.',
+          'Acepta excluir a AXIS del ahorro de batería.',
+          'Allow AXIS to ignore battery optimizations.',
         ),
     },
     {
@@ -169,8 +168,8 @@ export function AxisApprovalWizard(p: {
       done: !!ag?.canDrawOverlays,
       titleEs: '5. Otros permisos HyperOS y superposición',
       titleEn: '5. HyperOS Other Permissions & Overlay',
-      descEs: 'Permite ventanas emergentes en segundo plano, mostrar en pantalla de bloqueo y marcas táctiles Axis.',
-      descEn: 'Allows background pop-ups, lock-screen display, and Axis visual touch marks.',
+      descEs: 'Permite ventanas emergentes en segundo plano, pantalla de bloqueo y marcas visuales de guía.',
+      descEn: 'Allows background pop-ups, lock-screen display, and visual guide overlays.',
       ctaEs: 'Abrir',
       ctaEn: 'Open',
       onAction: () =>
@@ -188,7 +187,7 @@ export function AxisApprovalWizard(p: {
       done: !!ag?.canWriteSettings,
       titleEs: '6. Modificar ajustes del sistema',
       titleEn: '6. Modify system settings',
-      descEs: 'Permite controlar el brillo y tiempo de espera de pantalla por voz.',
+      descEs: 'Permite a AXIS controlar brillo y tiempo de espera de pantalla por voz.',
       descEn: 'Direct voice control over brightness and screen timeout.',
       ctaEs: ag?.canWriteSettings ? 'Listo' : 'Permitir',
       ctaEn: ag?.canWriteSettings ? 'Done' : 'Allow',
@@ -211,8 +210,8 @@ export function AxisApprovalWizard(p: {
       onAction: () =>
         void openStep(
           'dnd_access',
-          'Selecciona Axis Utron y activa el permiso de No Molestar.',
-          'Select Axis Utron and allow Do Not Disturb access.',
+          'Selecciona AXIS y activa el permiso de No Molestar.',
+          'Select AXIS and allow Do Not Disturb access.',
         ),
     },
     {
@@ -227,8 +226,8 @@ export function AxisApprovalWizard(p: {
       onAction: () =>
         void openStep(
           'notification_access',
-          'Activa Axis Utron en Acceso a notificaciones.',
-          'Enable Axis Utron in Notification Access.',
+          'Activa AXIS en Acceso a notificaciones.',
+          'Enable AXIS in Notification Access.',
         ),
     },
     {
@@ -236,24 +235,24 @@ export function AxisApprovalWizard(p: {
       done: !!ag?.isDefaultAssistant,
       titleEs: '9. Asistente digital predeterminado',
       titleEn: '9. Default Digital Assistant',
-      descEs: 'Invoca a Axis Utron manteniendo el botón de encendido en HyperOS 4.0.',
-      descEn: 'Launch Axis Utron by holding the power button on HyperOS 4.0.',
+      descEs: 'Invoca a AXIS manteniendo el botón de encendido en HyperOS 4.0.',
+      descEn: 'Launch AXIS by holding the power button on HyperOS 4.0.',
       ctaEs: ag?.isDefaultAssistant ? 'Activo' : 'Elegir',
       ctaEn: ag?.isDefaultAssistant ? 'Active' : 'Choose',
       onAction: () =>
         void openStep(
           'default_assistant',
-          'Elige "Axis Utron" como app de asistencia digital predeterminada.',
-          'Choose "Axis Utron" as the default digital assistant app.',
+          'Elige "AXIS" como app de asistencia digital predeterminada.',
+          'Choose "AXIS" as the default digital assistant app.',
         ),
     },
     {
       id: 'bg_service',
       done: !!ag?.foregroundRunning,
-      titleEs: '10. Agente persistente Axis (2º plano)',
-      titleEn: '10. Persistent Axis Background Agent',
-      descEs: 'Mantiene el núcleo del agente activo en el Centro de Control de HyperOS.',
-      descEn: 'Keeps the agent core alive in the HyperOS Control Center.',
+      titleEs: '10. Agente persistente AXIS (2º plano)',
+      titleEn: '10. Persistent AXIS Background Agent',
+      descEs: 'Mantiene el núcleo de AXIS activo en el Centro de Control de HyperOS.',
+      descEn: 'Keeps the AXIS core alive in the HyperOS Control Center.',
       ctaEs: ag?.foregroundRunning ? 'Activo' : 'Iniciar',
       ctaEn: ag?.foregroundRunning ? 'Active' : 'Start',
       onAction: () => void enableBgAgent(),
@@ -287,14 +286,14 @@ export function AxisApprovalWizard(p: {
   };
 
   return (
-    <div className="axw" role="dialog" aria-modal="true" aria-label={es ? 'Aprobación inicial de Axis y HyperOS 4.0' : 'Axis & HyperOS 4.0 Approval'}>
+    <div className="axw" role="dialog" aria-modal="true" aria-label={es ? 'Aprobación inicial de AXIS para Android' : 'AXIS Android Approval Center'}>
       <style>{AXW_CSS}</style>
       <header className="axw-head">
         <div className="axw-brand">
           <span className="axw-pill">
-            <Sparkles size={13} /> AXIS PRO · HYPEROS 4.0
+            <Sparkles size={13} /> OPEN-AXIS · SOLO PARA ANDROID
           </span>
-          <h2>{es ? 'Centro de Aprobación Axis' : 'Axis Approval Center'}</h2>
+          <h2>{es ? 'Centro de Aprobación AXIS' : 'AXIS Approval Center'}</h2>
         </div>
         <div className="axw-head-acts">
           <button className="axw-ico" onClick={() => void refresh()} aria-label={es ? 'Actualizar estado' : 'Refresh status'}>
@@ -311,14 +310,14 @@ export function AxisApprovalWizard(p: {
       <div className="axw-scroll">
         <p className="axw-intro">
           {es
-            ? 'Axis Pro y Pilot ya están 100% liberados en esta app. Aprueba estos accesos para que Ultron y Axis controlen todas las herramientas de tu Poco F8 Pro y HyperOS 4.0.'
-            : 'Axis Pro and Pilot are fully unlocked in this app. Approve these permissions so Ultron and Axis can control all HyperOS 4.0 tools on your phone.'}
+            ? 'Open-Axis (creado por Eduardo Pecchio) unifica voz realista, visión y control total en un solo agente AXIS. Aprueba estos accesos para darle el volante de tu teléfono Android / HyperOS 4.0.'
+            : 'Open-Axis (by Eduardo Pecchio) unifies realistic voice, vision, and full Android control into one AXIS agent. Approve these permissions to unlock full HyperOS 4.0 control.'}
         </p>
 
         <div className="axw-meter">
           <div className="axw-meter-top">
             <span>
-              <Cpu size={14} /> {tel?.device.displayModel || 'POCO F8 Pro'} · {tel?.device.osLabel || 'HyperOS 4.0'}
+              <Cpu size={14} /> {tel?.device.displayModel || 'Android'} · {tel?.device.osLabel || 'HyperOS 4.0'}
             </span>
             <b>
               {approvedCount}/{checks.length} ({pct}%)
@@ -370,7 +369,7 @@ export function AxisApprovalWizard(p: {
         </section>
 
         <section className="axw-group">
-          <h3>{es ? 'Paso 2 · Accesibilidad, Axis Pilot y HyperOS 4.0' : 'Step 2 · Accessibility, Axis Pilot & HyperOS 4.0'}</h3>
+          <h3>{es ? 'Paso 2 · Accesibilidad, AXIS Control y HyperOS 4.0' : 'Step 2 · Accessibility, AXIS Control & HyperOS 4.0'}</h3>
           <div className="axw-list">
             {hyperItems.map((it) => (
               <div key={it.id} className={`axw-row ${it.done ? 'ok' : ''}`}>
@@ -410,7 +409,7 @@ export function AxisApprovalWizard(p: {
 
       <footer className="axw-foot">
         <button className="axw-finish" onClick={finish}>
-          <span>{es ? 'Continuar a Axis Utron' : 'Continue to Axis Utron'}</span>
+          <span>{es ? 'Continuar a AXIS' : 'Continue to AXIS'}</span>
           <ChevronRight size={20} />
         </button>
       </footer>

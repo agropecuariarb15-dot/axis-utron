@@ -95,24 +95,24 @@ class PilotService : AccessibilityService() {
     private val wakeLock by lazy {
         getSystemService(PowerManager::class.java).newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE,
-            "Ultron:PilotRun",
+            "AXIS:ControlRun",
         ).apply { setReferenceCounted(false) }
     }
 
     override fun onServiceConnected() { on = this }
     override fun onUnbind(intent: Intent?): Boolean {
         on = null
-        halt("Pilot was switched off.")
+        halt("AXIS Control fue desactivado.")
         hideTouchOverlay()
         return super.onUnbind(intent)
     }
-    override fun onInterrupt() = halt("Android stopped me.")
+    override fun onInterrupt() = halt("Android detuvo el servicio.")
     override fun onAccessibilityEvent(event: AccessibilityEvent?) { lastEvent = SystemClock.uptimeMillis() }
 
     override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (BuildConfig.DEBUG) android.util.Log.d("UltronPilot", "KEY ${event.keyCode} ${event.action} running=$running")
+        if (BuildConfig.DEBUG) android.util.Log.d("AxisControl", "KEY ${event.keyCode} ${event.action} running=$running")
         if (running && event.action == KeyEvent.ACTION_DOWN && event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN && event.repeatCount == 0) {
-            if (event.eventTime - volumeAt < 700) halt("You pressed Volume Down twice, so I stopped.")
+            if (event.eventTime - volumeAt < 700) halt("Pulsaste Volumen Abajo dos veces; AXIS se detuvo.")
             volumeAt = event.eventTime
         }
         return false // the volume still changes
@@ -125,90 +125,120 @@ class PilotService : AccessibilityService() {
         hangUp()
     }
 
+    fun clearVisualOverlay() {
+        hideTouchOverlay()
+        hide()
+    }
+
+    /** Freefall-inspired 1ms instant navigation without calling an LLM. */
+    fun instantNavigate(direction: String): Boolean {
+        val (w, h) = displaySize()
+        val rect = Rect(0, 0, w, h)
+        return when (direction.lowercase()) {
+            "up" -> swipeVertical(rect, up = true)
+            "down" -> swipeVertical(rect, up = false)
+            "left" -> swipeHorizontal(rect, left = true)
+            "right" -> swipeHorizontal(rect, left = false)
+            else -> false
+        }
+    }
+
     private fun hangUp() = calls.toList().forEach { c -> Thread { c.disconnect() }.start() }
 
-    /** Does the request, off the main thread. Returns what to tell the user. */
-    fun fly(request: String, routes: List<PilotRoute>): String {
+    /** Does the request (mode = "auto" or Freefall "guide"), off the main thread. Returns what to tell the user. */
+    fun fly(request: String, routes: List<PilotRoute>, mode: String = "auto"): String {
         synchronized(this) {
-            if (running) return "I'm already driving. Press STOP first."
+            if (running) return "Ya estoy ejecutando una tarea. Pulsa STOP primero."
             running = true
             stopped = ""
         }
+        val guideOnly = mode.equals("guide", ignoreCase = true)
         runCatching { wakeLock.acquire(10 * 60 * 1000L) }
         val said = try {
-            drive(request, routes.toMutableList())
+            drive(request, routes.toMutableList(), guideOnly)
         } catch (e: Stopped) {
             e.message!!
         } catch (_: Exception) {
-            "Pilot hit a problem, so I stopped."
+            "AXIS encontró un problema y se detuvo."
         } finally {
             runCatching { if (wakeLock.isHeld) wakeLock.release() }
             running = false
         }
         show(said, null)
-        main.postDelayed({ if (!running) { hide(); hideTouchOverlay() } }, 8000)
+        main.postDelayed({ if (!running) { hide(); hideTouchOverlay() } }, if (guideOnly) 10_000L else 7_000L)
         return said
     }
 
-    private fun drive(request: String, routes: MutableList<PilotRoute>): String {
+    private fun drive(request: String, routes: MutableList<PilotRoute>, guideOnly: Boolean): String {
         val did = ArrayList<String>()
         var last = ""
         var same = 0
         var doubted = false
-        // The app named first needs no AI to find it, and a slow one makes you wait.
-        PilotRules.firstApp(request, apps().map { it.first })?.let { app ->
-            show("open \"$app\"", listOf("STOP"))
-            did.add("open \"$app\" -> ${open(app, "")}")
-            settle()
+        if (!guideOnly) {
+            // The app named first needs no AI to find it, and a slow one makes you wait.
+            PilotRules.firstApp(request, apps().map { it.first })?.let { app ->
+                show("abriendo \"$app\"", listOf("STOP"))
+                did.add("open \"$app\" -> ${open(app, "")}")
+                settle()
+            }
         }
-        repeat(ROUNDS) {
-            show("Looking", listOf("STOP"))
+        val maxRounds = if (guideOnly) 3 else ROUNDS
+        repeat(maxRounds) {
+            show(if (guideOnly) "Analizando pantalla (Guía)" else "Observando pantalla", listOf("STOP"))
             var screen = read()
             // Android hides some private screens (passwords, payments) from apps like this one.
             if (screen.items.isEmpty() && screen.pkg != packageName)
-                return if (did.isEmpty() && screen.pkg.isEmpty()) "Android isn't showing me your screen. In its Accessibility settings, switch Ultron Pilot off and on again."
-                else "I can't see this screen, Android keeps it private. Please do this part yourself."
-            show("Thinking", listOf("STOP"))
-            val reply = ask(routes, "Request: $request\n\nDone so far:\n${did.takeLast(12).joinToString("\n").ifEmpty { "(nothing yet)" }}\n\nScreen now:\n${screen.text}")
-            if (BuildConfig.DEBUG) android.util.Log.d("UltronPilot", "SCREEN\n${screen.text}\nREPLY\n$reply")
+                return if (did.isEmpty() && screen.pkg.isEmpty()) "Android no me está mostrando la pantalla. En Accesibilidad, desactiva y vuelve a activar AXIS Control."
+                else "No puedo ver esta pantalla porque Android la protege como privada. Haz esta parte tú mismo."
+            show(if (guideOnly) "Buscando dónde señalar" else "Pensando", listOf("STOP"))
+            val prompt = if (guideOnly) PilotRules.GUIDE_PROMPT else PilotRules.PROMPT
+            val reply = ask(routes, prompt, "Request: $request\n\nDone so far:\n${did.takeLast(12).joinToString("\n").ifEmpty { "(nothing yet)" }}\n\nScreen now:\n${screen.text}")
+            if (BuildConfig.DEBUG) android.util.Log.d("AxisControl", "SCREEN\n${screen.text}\nREPLY\n$reply")
             var acted = false
             for (line in PilotRules.commands(reply)) {
                 val step = PilotRules.parse(line) ?: continue
                 check()
                 if (step.cmd == "done") {
-                    if (acted) break
+                    if (acted && !guideOnly) break
                     val missing = PilotRules.unproved(step.text, screen.text) ?: return step.text
-                    if (doubted) return "${step.text.trimEnd('.')}. But I can't see $missing on the screen, so please check."
+                    if (doubted || guideOnly) return "${step.text.trimEnd('.')}. Verifica en pantalla: $missing."
                     doubted = true
                     did.add("done -> NOT accepted: the screen doesn't show $missing. Read what it shows, and do it again if it's wrong")
                     acted = true
                     break
                 }
-                if (step.cmd == "open" && did.any { it.startsWith("${line.trim()} -> $NO_APP") }) return "There is no app called ${step.text} on this phone."
+                if (guideOnly && step.cmd != "point") {
+                    // Freefall Guide Mode safety: never click, type, or navigate in Guide Mode.
+                    continue
+                }
+                if (step.cmd == "open" && did.any { it.startsWith("${line.trim()} -> $NO_APP") }) return "No encuentro ninguna app llamada ${step.text} en este teléfono."
                 same = if (line.trim() + screen.text == last) same + 1 else 1
                 last = line.trim() + screen.text
-                if (same >= 3 && step.cmd == "open" && screen.pkg != packageName) return "${appName(screen.pkg)} is open, but I couldn't work out the next step, so I stopped."
-                if (same >= 3 && did.last().endsWith(OPEN_ALREADY)) return "${step.text} is open. Tell me if there's more to do."
-                if (same >= 3) return "I tried ${line.trim().take(40)} three times and nothing changed, so I stopped."
-                show(line.trim().take(60), listOf("STOP"))
+                if (same >= 3 && step.cmd == "open" && screen.pkg != packageName) return "${appName(screen.pkg)} está abierta, pero no pude determinar el siguiente paso."
+                if (same >= 3 && did.last().endsWith(OPEN_ALREADY)) return "${step.text} ya está abierta. Dime si necesitas algo más."
+                if (same >= 3) return "Intenté ${line.trim().take(40)} tres veces sin cambios y me detuve."
+                val safeDisplay = if (step.cmd == "type") "escribiendo ${PilotRules.logTyped(step.text)}" else line.trim().take(60)
+                show(safeDisplay, listOf("STOP"))
                 val result = act(step, screen)
-                did.add("${line.trim().take(120)} -> $result")
+                val logEntry = if (step.cmd == "type") "type #${step.id} ${PilotRules.logTyped(step.text)}" else line.trim().take(120)
+                did.add("$logEntry -> $result")
                 acted = true
+                if (step.cmd == "point") continue
                 settle()
                 if (step.cmd == "type" || step.cmd == "wait") continue
                 val now = if (step.cmd == "click") read() else break
                 if (now.pkg != screen.pkg || !PilotRules.sameControls(screen.items.map { it.label }, now.items.map { it.label })) break
                 screen = now
             }
-            if (!acted) return "I couldn't work out what to do next, so I stopped."
+            if (!acted) return "No pude determinar el siguiente paso y me detuve."
         }
-        return "I stopped after $ROUNDS screens. Tell me if there's more to do."
+        return "Me detuve tras $maxRounds pasos. Dime si deseas continuar."
     }
 
     private fun check() {
         if (stopped.isNotEmpty()) throw Stopped(stopped)
         if (!getSystemService(PowerManager::class.java).isInteractive || getSystemService(KeyguardManager::class.java).isKeyguardLocked)
-            throw Stopped("The phone locked, so I stopped.")
+            throw Stopped("El teléfono se bloqueó y AXIS se detuvo.")
     }
 
     private fun clearNodeCache() {
@@ -248,7 +278,7 @@ class PilotService : AccessibilityService() {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION && !w.isActive) continue
             guard(pkg)
             if (front.isEmpty() || w.isActive) front = pkg
-            if (pkg == packageName) { out.append("(Ultron itself is in front: open the app you need)\n"); continue }
+            if (pkg == packageName) { out.append("(AXIS itself is in front: open the app you need)\n"); continue }
             out.append("App: ${appName(pkg)}")
             if (keyboardUp) out.append(" [keyboard open]")
             out.append('\n')
@@ -396,6 +426,14 @@ class PilotService : AccessibilityService() {
      */
     fun captureScreenshotBase64(maxDim: Int = 1024): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        // Freefall Password & Banking Blackout: never capture or send frames while a password manager or banking app is visible.
+        val privateVisible = runCatching {
+            windows.any { w ->
+                val pkg = w.root?.packageName?.toString() ?: return@any false
+                PilotRules.blocked(pkg, appName(pkg))
+            }
+        }.getOrDefault(false)
+        if (privateVisible) return null
         val elapsed = SystemClock.uptimeMillis() - lastShotAt
         if (elapsed in 0..345L) SystemClock.sleep(350L - elapsed)
         val wasVisible = bar?.visibility == View.VISIBLE
@@ -448,7 +486,7 @@ class PilotService : AccessibilityService() {
 
     // --------------------------------------------------------------- acting
     private fun act(s: PilotRules.Step, screen: Screen): String {
-        val item = if (s.cmd == "click" || s.cmd == "long_click") {
+        val item = if (s.cmd == "click" || s.cmd == "long_click" || s.cmd == "point") {
             val (at, problem) = PilotRules.pick(screen.items.map { PilotRules.redact(it.label.ifEmpty { codeName(it.node) }) }, s.id, s.text)
             screen.items[at ?: return problem]
         } else s.id?.let { screen.items.getOrNull(it - 1) ?: return "there is no #$it" }
@@ -460,13 +498,19 @@ class PilotService : AccessibilityService() {
         return when (s.cmd) {
             "open" -> open(s.text, screen.pkg)
             "open_uri" -> openUri(s.text)
+            "point" -> {
+                val target = item!!
+                val label = PilotRules.redact(target.label.ifEmpty { s.text.ifEmpty { "Aquí" } }).take(36)
+                showGuide(target.tapBox, label)
+                "pointed at \"$label\""
+            }
             "click" -> {
                 val n = item!!.node
                 if (n.isPassword) return "that is a password box: only the user may touch it"
                 val label = own(n).ifEmpty { inside(n) }
                 val drafted = screen.items.any { it.node.isEditable && it.node.refresh() && !it.node.isShowingHintText && !it.node.text.isNullOrBlank() && !PilotRules.enterIsSafe(it.label, codeName(it.node)) }
-                if (!n.isEditable && PilotRules.risky(label, codeName(n), drafted) && !yes("Tap \"${label.ifEmpty { "a button with no name" }}\" in ${appName(item.pkg)}?"))
-                    throw Stopped("Okay, I didn't do it.")
+                if (!n.isEditable && PilotRules.risky(label, codeName(n), drafted) && !yes("¿Tocar \"${label.ifEmpty { "botón sin nombre" }}\" en ${appName(item.pkg)}?"))
+                    throw Stopped("Entendido, no lo hice.")
                 val already = if (n.isSelected) OPEN_ALREADY else ""
                 if (n.refresh() && (press(n, item.tapBox, long = false) || tap(item.tapBox, long = false))) "tapped \"${PilotRules.redact(label)}\"$already" else "the tap didn't work"
             }
@@ -708,7 +752,7 @@ class PilotService : AccessibilityService() {
     }
 
     // --------------------------------------------------------------- asking
-    private fun ask(routes: MutableList<PilotRoute>, user: String): String {
+    private fun ask(routes: MutableList<PilotRoute>, systemPrompt: String, user: String): String {
         refused = 0
         val said = PilotRules.quickest(routes, 6_000, { check(); SystemClock.sleep(2_000) }) { r ->
             check()
@@ -723,7 +767,7 @@ class PilotService : AccessibilityService() {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.setRequestProperty("Authorization", "Bearer ${r.key}")
-                val messages = JSONArray().put(JSONObject().put("role", "system").put("content", PilotRules.PROMPT)).put(JSONObject().put("role", "user").put("content", user))
+                val messages = JSONArray().put(JSONObject().put("role", "system").put("content", systemPrompt)).put(JSONObject().put("role", "user").put("content", user))
                 val body = JSONObject(r.body.toString()).put("messages", messages).put("stream", false)
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
                 if (c.responseCode != 200) { refused = c.responseCode; return@quickest null }
@@ -742,18 +786,19 @@ class PilotService : AccessibilityService() {
         return said ?: throw Stopped(PilotRules.silent(refused))
     }
 
-    /** Your yes, on Ultron's own bar. No answer in 30 seconds means no. */
+    /** Freefall-inspired floating confirmation pill. No answer in 30 seconds means cancel. */
     private fun yes(question: String): Boolean {
-        show(question, listOf("No", "Yes"))
+        show(question, listOf("Cancelar", "Ejecutar"))
         val ok = answers.poll(30, TimeUnit.SECONDS) == true
         check()
         return ok
     }
 
-    // --------------------------------------------------------- visual touch marks
-    private fun showTouch(x: Float, y: Float, x2: Float?, y2: Float?, long: Boolean) = main.post {
+    // ------------------------------------------------- visual touch & guide overlay
+    private fun ensureTouchOverlay(): TouchMarkView? {
+        touchOverlay?.let { return it }
         val manager = getSystemService(WindowManager::class.java)
-        val view = touchOverlay ?: TouchMarkView(this).also { v ->
+        return TouchMarkView(this).also { v ->
             val p = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -765,10 +810,19 @@ class PilotService : AccessibilityService() {
                 manager.addView(v, p)
                 touchOverlay = v
             } catch (_: Exception) {
-                return@post
+                return null
             }
         }
-        view.pulse(x, y, x2, y2, long)
+    }
+
+    private fun showTouch(x: Float, y: Float, x2: Float?, y2: Float?, long: Boolean) = main.post {
+        ensureTouchOverlay()?.pulse(x, y, x2, y2, long)
+    }
+
+    /** Freefall Guide Mode: highlights target control with pulsing ring, arrow, and label without touching it. */
+    private fun showGuide(box: PilotGeometry.Box, label: String) = main.post {
+        if (box.isEmpty) return@post
+        ensureTouchOverlay()?.guide(box, label)
     }
 
     private fun hideTouchOverlay() = main.post {
@@ -781,24 +835,70 @@ class PilotService : AccessibilityService() {
         private var y1 = -1f
         private var x2: Float? = null
         private var y2: Float? = null
+        private var guideBox: PilotGeometry.Box? = null
+        private var guideLabel: String = ""
         private var startedAt = 0L
         private var durationMs = 600L
         private val d = resources.displayMetrics.density
         private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3.5f * d; color = Color.parseColor("#FF3A3A") }
         private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.WHITE }
         private val trailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 8f * d; strokeCap = Paint.Cap.ROUND; color = Color.parseColor("#FF3A3A") }
+        private val guideStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3.5f * d; color = Color.parseColor("#3EE6FF") }
+        private val guideFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.parseColor("#2A3EE6FF") }
+        private val pillBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = Color.parseColor("#EE101820") }
+        private val pillText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 13.5f * d; isFakeBoldText = true }
 
         fun pulse(ax: Float, ay: Float, bx: Float?, by: Float?, long: Boolean) {
+            guideBox = null
             x1 = ax; y1 = ay; x2 = bx; y2 = by
             startedAt = SystemClock.uptimeMillis()
             durationMs = if (long) 850L else 580L
             invalidate()
         }
 
+        fun guide(box: PilotGeometry.Box, label: String) {
+            guideBox = box
+            guideLabel = "AXIS · $label"
+            x1 = box.centerX.toFloat()
+            y1 = box.centerY.toFloat()
+            x2 = null; y2 = null
+            startedAt = SystemClock.uptimeMillis()
+            durationMs = 9_500L
+            invalidate()
+        }
+
         override fun onDraw(canvas: Canvas) {
             if (startedAt == 0L) return
-            val p = ((SystemClock.uptimeMillis() - startedAt).toFloat() / durationMs).coerceIn(0f, 1f)
-            if (p >= 1f) { startedAt = 0L; return }
+            val elapsed = SystemClock.uptimeMillis() - startedAt
+            val p = (elapsed.toFloat() / durationMs).coerceIn(0f, 1f)
+            if (p >= 1f) { startedAt = 0L; guideBox = null; return }
+
+            val gb = guideBox
+            if (gb != null) {
+                val fade = if (p > 0.85f) ((1f - p) / 0.15f).coerceIn(0f, 1f) else 1f
+                val pulse = (kotlin.math.sin(elapsed / 220.0) * 0.5 + 0.5).toFloat()
+                val pad = (6f + 6f * pulse) * d
+                guideFill.alpha = (46 * fade).toInt()
+                guideStroke.alpha = (235 * fade).toInt()
+                canvas.drawRoundRect(gb.left - pad, gb.top - pad, gb.right + pad, gb.bottom + pad, 16f * d, 16f * d, guideFill)
+                canvas.drawRoundRect(gb.left - pad, gb.top - pad, gb.right + pad, gb.bottom + pad, 16f * d, 16f * d, guideStroke)
+                // Pointer line & floating label pill above (or below if near top)
+                val above = gb.top > 110f * d
+                val pillY = if (above) gb.top - 42f * d else gb.bottom + 46f * d
+                val tw = pillText.measureText(guideLabel)
+                val pw = tw + 26f * d
+                val cx = gb.centerX.toFloat().coerceIn(pw / 2f + 12f * d, width - pw / 2f - 12f * d)
+                val ph = 32f * d
+                pillBg.alpha = (235 * fade).toInt()
+                pillText.alpha = (255 * fade).toInt()
+                canvas.drawLine(cx, if (above) pillY + ph / 2f else pillY - ph / 2f, gb.centerX.toFloat(), if (above) gb.top - pad else gb.bottom + pad, guideStroke)
+                canvas.drawRoundRect(cx - pw / 2f, pillY - ph / 2f, cx + pw / 2f, pillY + ph / 2f, 16f * d, 16f * d, pillBg)
+                canvas.drawRoundRect(cx - pw / 2f, pillY - ph / 2f, cx + pw / 2f, pillY + ph / 2f, 16f * d, 16f * d, guideStroke)
+                canvas.drawText(guideLabel, cx - tw / 2f, pillY + 5f * d, pillText)
+                postInvalidateOnAnimation()
+                return
+            }
+
             val alpha = ((1f - p) * 230).toInt().coerceIn(0, 255)
             val bx = x2; val by = y2
             if (bx != null && by != null) {
@@ -842,12 +942,15 @@ class PilotService : AccessibilityService() {
             bar = this
         }
         box.removeAllViews()
-        box.addView(TextView(this).apply { this.text = "Ultron: $text"; setTextColor(Color.WHITE); textSize = 14f; maxLines = 4 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        box.addView(TextView(this).apply { this.text = "AXIS: $text"; setTextColor(Color.WHITE); textSize = 14f; maxLines = 4 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         for (b in buttons ?: emptyList()) box.addView(Button(this).apply {
             this.text = b
             isAllCaps = false
             filterTouchesWhenObscured = true
-            setOnClickListener { if (b == "STOP") halt("You pressed STOP, so I stopped.") else answers.offer(b == "Yes") }
+            setOnClickListener {
+                if (b == "STOP") halt("Pulsaste STOP; AXIS se detuvo.")
+                else answers.offer(b == "Ejecutar" || b == "Yes")
+            }
         })
     }
 
@@ -864,3 +967,4 @@ class PilotService : AccessibilityService() {
         @Volatile var on: PilotService? = null
     }
 }
+

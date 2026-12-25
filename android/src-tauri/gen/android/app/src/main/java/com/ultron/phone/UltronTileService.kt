@@ -17,9 +17,9 @@ class UltronTileService : TileService() {
         val tile = qsTile ?: return
         val active = PilotService.on != null || AgentForegroundService.running
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "Ultron Agent"
+        tile.label = "AXIS"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = if (PilotService.on != null) "Pilot Ready" else "Tap to open"
+            tile.subtitle = if (PilotService.on != null) "Listo" else "Toca para abrir"
         }
         tile.updateTile()
     }

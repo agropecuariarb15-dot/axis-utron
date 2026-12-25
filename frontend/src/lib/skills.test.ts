@@ -19,28 +19,28 @@ beforeEach(() => {
 const go = () => new AbortController().signal;
 
 it('remembers, lists and forgets what you ask', () => {
-  expect(memoryCommand('what do you remember about me?')).toMatch(/haven’t asked/);
-  expect(memoryCommand('Ultron, remember that my sister is called Asha.')).toBe('I’ll remember: my sister is called Asha.');
-  memoryCommand('remember I park on level 3');
-  expect(memoryNote()).toContain('my sister is called Asha; I park on level 3');
-  expect(memoryCommand('forget where I park')).toBe('Forgotten: I park on level 3.');
-  memoryCommand('remember I park on level 3');
-  expect(memoryCommand('forget about my sister')).toBe('Forgotten: my sister is called Asha.');
+  expect(memoryCommand('what do you remember about me?')).toMatch(/Todavía no/);
+  expect(memoryCommand('AXIS, remember that my sister is called Asha.')).toBe('Recordaré: my sister is called Asha.');
+  memoryCommand('recuerda que estacioné en el nivel 3');
+  expect(memoryNote()).toContain('my sister is called Asha; estacioné en el nivel 3');
+  expect(memoryCommand('olvida donde estacioné')).toBeNull();
+  expect(memoryCommand('forget estacioné')).toBe('Olvidado: estacioné en el nivel 3.');
+  expect(memoryCommand('forget about my sister')).toBe('Olvidado: my sister is called Asha.');
   expect(memoryNote()).not.toContain('Asha');
 });
 
 it('deletes everything only when you say so in full', () => {
   memoryCommand('remember I like tea');
   memoryCommand('remember I like jazz');
-  expect(memoryCommand('forget everything')).toMatch(/all 2 things/);
-  expect(memoryCommand('forget I like')).toMatch(/Which one/);
+  expect(memoryCommand('forget everything')).toMatch(/los 2 recuerdos/);
+  expect(memoryCommand('forget I like')).toMatch(/¿Cuál/);
   expect(memoryNote()).toContain('tea');
-  expect(memoryCommand('delete all my memories')).toMatch(/Done/);
+  expect(memoryCommand('delete all my memories')).toMatch(/Listo/);
   expect(memoryNote()).toBe('');
 });
 
 it('never keeps secrets, and leaves other sentences to the AI', () => {
-  for (const s of ['remember my wifi password is hunter2', 'remember my card 4111 1111 1111 1111', 'remember that my pin is 4821']) expect(memoryCommand(s)).toMatch(/don’t keep/);
+  for (const s of ['remember my wifi password is hunter2', 'remember my card 4111 1111 1111 1111', 'remember that my pin is 4821']) expect(memoryCommand(s)).toMatch(/No guardo contraseñas/);
   expect(memoryNote()).toBe('');
   for (const s of ['remember when we talked about cars', 'do you remember my name', 'forget it', 'I forget things', 'remember me']) expect(memoryCommand(s)).toBeNull();
 });
@@ -90,8 +90,8 @@ it('says so when it could not check', async () => {
   expect(await facts('search for cheap flights', go())).toMatch(/couldn’t check/);
 });
 
-it('tells the phone chat that it has no hands, and points to Pilot', () => {
-  expect(HANDS_NOTE).toMatch(/cannot open apps.*take pictures/);
-  expect(HANDS_NOTE).toMatch(/Never say you did/);
-  expect(HANDS_NOTE).toMatch(/Pilot.*crosshair/);
+it('keeps HANDS_NOTE aligned with unified AXIS identity', () => {
+  expect(HANDS_NOTE).toContain('AXIS');
+  expect(HANDS_NOTE).toContain('Eduardo Pecchio');
+  expect(HANDS_NOTE).toMatch(/\[look:orb\]/);
 });

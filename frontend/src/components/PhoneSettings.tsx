@@ -1,39 +1,38 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowLeft, AudioLines, CheckCircle2, ChevronRight, CircleHelp, Cpu, ExternalLink, KeyRound, MessageSquareText, Monitor, Palette, Play, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, AudioLines, CheckCircle2, ChevronRight, CircleHelp, Cpu, ExternalLink, KeyRound, MessageSquareText, Palette, Play, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 import { cloudNames, errorText, openKeyPage } from '../lib/brain';
 import { listNativeVoices, speakNative, type NativeVoice, type PhoneLink } from '../lib/phone';
 import { NOTES, type Notes } from '../lib/releaseNotes';
 import type { License } from '../lib/license';
 import { AI_VOICE_LIBRARY, resolveVoiceProfile } from '../lib/voiceLibrary';
 import type { Settings } from '../pages/UltronPage';
-import { OtherAi, PhoneLinkSettings } from './PhoneLink';
+import { OtherAi } from './PhoneLink';
 import { GemmaStep, KeyStep, SETUP_CSS, useGemma } from './PhoneSetup';
 import { PhoneSystemPanel } from './PhoneSystemPanel';
 import { UpdateRow, type UpdateState } from './PhoneUpdate';
 
 /**
- * Settings on the phone, laid out like Android's own: a short menu with the current value under
- * each name, every topic on its own page, and "About and help" last. The PC keeps its drawer.
+ * Android-only Settings for AXIS (Open-Axis · Eduardo Pecchio).
+ * Clean Android menu with zero PC-linking clutter, zero Ultron/Pilot mentions.
  */
-export type SettingsPage = 'menu' | 'hyperos' | 'ai' | 'gemma' | 'other' | 'pc' | 'voice' | 'talk' | 'look' | 'support' | 'about' | 'help' | 'notes';
+export type SettingsPage = 'menu' | 'hyperos' | 'ai' | 'gemma' | 'other' | 'voice' | 'talk' | 'look' | 'support' | 'about' | 'help' | 'notes';
 const PARENT: Partial<Record<SettingsPage, SettingsPage>> = { gemma: 'ai', other: 'ai', help: 'about', notes: 'about' };
 /** Where "back" goes; null closes Settings. */
 export const pageBefore = (page: SettingsPage): SettingsPage | null => (page === 'menu' ? null : PARENT[page] ?? 'menu');
 
 const TITLES: Record<SettingsPage, string> = {
-  menu: 'Settings',
-  hyperos: 'Android & HyperOS 4.0',
-  ai: 'AI and keys',
-  gemma: 'Gemma on this phone',
-  other: 'Another AI',
-  pc: 'Your PC',
-  voice: 'Voice and language',
-  talk: 'Conversation',
-  look: 'Look and theme',
-  support: 'Axis Pro & Pilot',
-  about: 'About and help',
-  help: 'What you can say',
-  notes: 'What’s new',
+  menu: 'Ajustes de AXIS',
+  hyperos: 'Android y HyperOS 4.0',
+  ai: 'IA y llaves',
+  gemma: 'Gemma en este Android',
+  other: 'Otra IA',
+  voice: 'Voz e idioma',
+  talk: 'Conversación',
+  look: 'Apariencia y tema',
+  support: 'Open-Axis Pro',
+  about: 'Acerca de y ayuda',
+  help: 'Qué puedes pedir a AXIS',
+  notes: 'Novedades',
 };
 const LANGS: Record<Settings['lang'], string> = {
   'es-419': 'Español (Latinoamérica)',
@@ -46,20 +45,19 @@ const LANGS: Record<Settings['lang'], string> = {
 };
 type LookId = Settings['orb'] | 'humanoid';
 const LOOKS: [LookId, string, string][] = [
-  ['neural', 'Neural orb', 'The red orb that reacts to everything. Ultron’s own'],
-  ['classic', 'Web orb', 'A glowing web. Lighter, for older phones'],
-  ['humanoid', 'Humanoid', 'The hologram, full screen'],
+  ['neural', 'Orbe neural', 'El núcleo reactivo de AXIS que responde a tu voz'],
+  ['classic', 'Orbe de red', 'Red luminosa ligera para ahorrar batería'],
+  ['humanoid', 'Humanoide', 'El holograma en pantalla completa'],
 ];
 const lookOf = (s: Settings): LookId => (s.look === 'humanoid' ? 'humanoid' : s.orb);
 const HELP: [title: string, text: string, say?: string][] = [
-  ['System Agent (HyperOS 4.0)', 'Live Poco F8 Pro telemetry, brightness, DND, screenshots, lock, AutoStart & HyperOS permissions.', 'Estado del sistema'],
-  ['Talk to it', 'Tap the orb and speak, or type below.', 'What’s the weather in Pune?'],
-  ['Quick commands', 'Alarms, timers, music, volume, brightness, calls and opening apps work offline in English & Spanish.', 'Pon el brillo al 60%'],
-  ['Show it something', 'Tap the camera, point it at a menu, a plant or a page, and ask.', 'Translate this'],
-  ['Axis Pilot (Unlocked)', 'Tap the crosshair and say the task. Axis Pilot asks before it posts, sends, buys or deletes, and STOP ends it.', 'Abre la calculadora y calcula 5 más 4'],
-  ['Memory', 'It keeps what you tell it on this phone.', 'Remember that I park on level 3'],
-  ['Change the look', 'Tap the figure at the top, or say it.', 'Humanoid mode'],
-  ['With your PC', 'When it’s linked, your PC gets the commands. Add “on my phone” to do them here.', 'Set an alarm for 7 on my phone'],
+  ['Un solo agente unificado (AXIS)', 'AXIS conversa, mira por cámara y controla tus apps o ajustes HyperOS 4.0 automáticamente sin cambiar de modo.', 'Estado del sistema'],
+  ['AXIS Live (Voz realista)', 'Activa Live arriba del núcleo para hablar en tiempo real (full-duplex) con Gemini Live u OpenAI Realtime e interrumpir al instante.', 'Toca Live'],
+  ['Modo Guía visual', 'Cambia a Guía o pregunta "¿cómo activo X en HyperOS?" y AXIS señala el botón exacto con un anillo luminoso sin tocar nada.', '¿Cómo activo el brillo automático?'],
+  ['Control del teléfono y apps', 'Pide abrir apps, buscar o escribir; AXIS pide confirmación flotante antes de enviar, borrar o pagar, y nunca entra a bancos ni gestores de claves.', 'Abre YouTube y busca música relajante'],
+  ['Comandos instantáneos (1 ms)', 'Brillo, volumen, linterna, No Molestar, captura, bloqueo, "baja un poco", "otra vez" funcionan sin esperar a la IA.', 'Pon el brillo al 60%'],
+  ['Visión IA automática', 'Solo dile a AXIS que mire algo o lea un texto; abrirá la cámara automáticamente y te responderá.', 'Mira esto y dime qué es'],
+  ['Memoria local', 'AXIS recuerda lo que le pides directamente en tu Android.', 'Recuerda que estacioné en el nivel 3'],
 ];
 
 type Props = {
@@ -70,19 +68,10 @@ type Props = {
   onReset: () => void;
   onLook: (look: Settings['look'], orb: Settings['orb']) => void;
   accents: Record<Settings['accent'], { label: string; c: string }>;
-  pcVoices: readonly (readonly [id: string, name: string])[];
-  phoneVoices: SpeechSynthesisVoice[];
   link: PhoneLink;
-  linked: boolean; // the PC answers right now
   onLink: (l: PhoneLink) => void;
   onSave: (l: PhoneLink) => void;
-  onScan: () => void;
-  onForget: () => void;
-  adhd: boolean | null; // null: kept on the PC, which isn't there
-  onAdhd: (on: boolean) => void;
-  supporter: License | null;
-  onKey: (key: string) => Promise<boolean>;
-  onSupport: () => void;
+  supporter?: License | null;
   onApprovals?: () => void;
   updates: UpdateState;
 };
@@ -95,10 +84,10 @@ export function PhoneSettings(p: Props) {
   const [nativeVoices, setNativeVoices] = useState<NativeVoice[]>([]);
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
-    title.current?.focus({ preventScroll: true }); // a screen reader says where you are
+    title.current?.focus({ preventScroll: true });
   }, [page]);
   useEffect(() => {
-    if (page !== 'voice' || p.linked) return;
+    if (page !== 'voice') return;
     let alive = true;
     void listNativeVoices().then((list) => {
       if (alive) setNativeVoices(list);
@@ -106,14 +95,13 @@ export function PhoneSettings(p: Props) {
     return () => {
       alive = false;
     };
-  }, [page, p.linked]);
+  }, [page]);
 
   const clouds = cloudNames(link);
   const version = p.updates.mine.split('-')[0];
   const found = p.updates.update?.version;
   const male = s.kokoroVoice[1] === 'm';
   const activeProfile = resolveVoiceProfile(s.voiceProfile, s.engine, s.ultronFx, male);
-  const voiceName = !p.linked || s.engine !== 'browser' ? activeProfile.name : 'Phone voice';
   const es = s.lang.startsWith('es');
   const langPrefix = s.lang.split('-')[0].toLowerCase();
   const filteredNative = nativeVoices.filter((v) => v.locale.toLowerCase().startsWith(langPrefix));
@@ -121,8 +109,8 @@ export function PhoneSettings(p: Props) {
 
   const previewProfile = (prof: typeof activeProfile) => {
     const sample = es
-      ? `Soy ${prof.name === 'Ultron Neural' || prof.name === 'Ultron Prime' ? 'Axis Utron' : prof.name}. Todos los sistemas de tu Poco F8 Pro están bajo control.`
-      : `I am ${prof.name}. All systems on your Android device are online.`;
+      ? `Hola, soy AXIS, creado por Eduardo Pecchio. Todos los sistemas de tu teléfono Android están listos.`
+      : `Hello, I am AXIS, created by Eduardo Pecchio. All systems on your Android device are online.`;
     void speakNative(sample, s.lang, prof.male, s.rate * prof.rateScale, prof.ultronFx, {
       dspMode: prof.dspMode,
       voiceName: s.nativeVoice || '',
@@ -136,25 +124,24 @@ export function PhoneSettings(p: Props) {
     <aside ref={body} className="jv-drawer ps" role="dialog" aria-modal="true" aria-labelledby="ps-title">
       <style>{SETUP_CSS + CSS}</style>
       <header className="ps-head">
-        <button className="ph-ico" onClick={() => go(pageBefore(page))} aria-label={page === 'menu' ? 'Close settings' : 'Back'}><ArrowLeft size={24} /></button>
+        <button className="ph-ico" onClick={() => go(pageBefore(page))} aria-label={page === 'menu' ? 'Cerrar ajustes' : 'Volver'}><ArrowLeft size={24} /></button>
         <h2 id="ps-title" ref={title} tabIndex={-1}>{TITLES[page]}</h2>
       </header>
       <div className="ps-page" key={page}>
         {page === 'menu' && (
           <>
             <Card>
-              <Row icon={Cpu} name="Android & HyperOS 4.0" now="Poco F8 Pro controls, permissions & telemetry" onClick={() => go('hyperos')} />
-              <Row icon={KeyRound} name="AI and keys" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma on this phone' : 'Add a free key')} onClick={() => go('ai')} />
-              <Row icon={Monitor} name="Your PC" now={link.standalone ? 'Not used' : p.linked ? 'Linked' : link.address && link.key ? 'Not answering' : 'Not linked yet'} onClick={() => go('pc')} />
+              <Row icon={Cpu} name="Android y HyperOS 4.0" now="Controles, permisos, telemetría y AXIS Doctor" onClick={() => go('hyperos')} />
+              <Row icon={KeyRound} name="IA y llaves" now={clouds.join(', ') || (gemma?.state === 'ready' ? 'Gemma en este Android' : 'Agrega una llave gratis')} onClick={() => go('ai')} />
             </Card>
             <Card>
-              <Row icon={AudioLines} name="Voice and language" now={`${voiceName}, ${LANGS[s.lang]}`} onClick={() => go('voice')} />
-              <Row icon={MessageSquareText} name="Conversation" now={`${s.replyStyle === 'short' ? 'Short' : 'Detailed'} replies${s.callMe ? `, calls you ${s.callMe}` : ''}`} onClick={() => go('talk')} />
-              <Row icon={Palette} name="Look and theme" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
+              <Row icon={AudioLines} name="Voz e idioma" now={`${activeProfile.name}, ${LANGS[s.lang]}`} onClick={() => go('voice')} />
+              <Row icon={MessageSquareText} name="Conversación" now={`${s.replyStyle === 'short' ? 'Respuestas cortas' : 'Detalladas'}${s.callMe ? `, te llama ${s.callMe}` : ''}`} onClick={() => go('talk')} />
+              <Row icon={Palette} name="Apariencia y tema" now={`${LOOKS.find(([l]) => l === lookOf(s))?.[1]}, ${p.accents[s.accent].label}`} onClick={() => go('look')} />
             </Card>
             <Card>
-              <Row icon={Sparkles} name="Axis Pro & Pilot" now={es ? 'Activado · Todas las funciones Pro liberadas' : 'Unlocked · All Pro & Pilot features active'} onClick={() => go('support')} />
-              <Row icon={CircleHelp} name="About and help" now={found ? `Version ${found} is ready for you` : `Version ${version}`} dot={!!found} onClick={() => go('about')} />
+              <Row icon={Sparkles} name="Open-Axis Pro" now="Activado · Solo para Android · Eduardo Pecchio" onClick={() => go('support')} />
+              <Row icon={CircleHelp} name="Acerca de y ayuda" now={found ? `Versión ${found} disponible` : `Versión ${version}`} dot={!!found} onClick={() => go('about')} />
             </Card>
           </>
         )}
@@ -165,177 +152,123 @@ export function PhoneSettings(p: Props) {
           <>
             <div className="pu ps-pu"><KeyStep link={link} onSave={p.onSave} /></div>
             <Card>
-              <Row name="Gemma on this phone" now={gemma?.state === 'ready' ? 'Ready, works without internet' : 'Private and free, no key. 2.5 GB'} onClick={() => go('gemma')} />
-              <Row name="Another AI" now={link.cloudKey ? 'Key added' : 'Any service with an OpenAI-style address'} onClick={() => go('other')} />
+              <Row name="Gemma en este Android" now={gemma?.state === 'ready' ? 'Listo, funciona sin internet' : 'Privado y gratis, sin llaves. 2.5 GB'} onClick={() => go('gemma')} />
+              <Row name="Otra IA" now={link.cloudKey ? 'Llave agregada' : 'Cualquier servicio compatible con OpenAI'} onClick={() => go('other')} />
             </Card>
           </>
         )}
         {page === 'gemma' && <div className="pu ps-pu"><GemmaStep link={link} gemma={gemma} onSave={p.onSave} /></div>}
         {page === 'other' && <OtherAi link={link} onChange={p.onLink} onSave={p.onSave} />}
 
-        {page === 'pc' && (
-          <>
-            <PhoneLinkSettings link={link} linked={p.linked} onChange={p.onLink} onSave={p.onSave} onScan={p.onScan} onForget={p.onForget} />
-            {p.linked && (
-              <label>
-                Your PC answers with
-                <select value={s.model} onChange={(e) => update({ model: e.target.value as Settings['model'] })}>
-                  <option value="ultron-free">Cloud first (fast, free)</option>
-                  <option value="qwen3.5:2b">Its own AI only (private, slower)</option>
-                </select>
-              </label>
-            )}
-          </>
-        )}
-
         {page === 'voice' && (
           <>
             <label>
-              Language you speak
+              Idioma principal
               <select value={s.lang} onChange={(e) => update({ lang: e.target.value as Settings['lang'], nativeVoice: '' })}>
                 {(Object.keys(LANGS) as Settings['lang'][]).map((l) => <option key={l} value={l}>{LANGS[l]}</option>)}
               </select>
             </label>
-            {!p.linked ? (
-              <>
-                <div className="ps-vlib">
-                  <div className="ps-vlib-head">
-                    <b>{es ? 'Librería de voces IA (flujo nativo)' : 'Modern AI Voice Library (native flow)'}</b>
-                    <small>{es ? 'Streaming frase a frase de baja latencia + DSP Ultron / Estudio IA' : 'Low-latency sentence streaming + Ultron / AI Studio DSP'}</small>
-                  </div>
-                  <div className="ps-vgrid">
-                    {AI_VOICE_LIBRARY.map((v) => {
-                      const on = activeProfile.id === v.id;
-                      return (
-                        <div key={v.id} className={`ps-vcard ${on ? 'on' : ''}`}>
-                          <button
-                            type="button"
-                            className="ps-vcard-main"
-                            aria-pressed={on}
-                            onClick={() =>
-                              update({
-                                voiceProfile: v.id,
-                                engine: v.dspMode === 'ultron' ? 'ultron' : 'browser',
-                                ultronFx: v.ultronFx,
-                                kokoroVoice: v.male ? 'bm_george' : 'bf_emma',
-                              })
-                            }
-                          >
-                            <span className="ps-vcard-top">
-                              <b>{v.name}</b>
-                              <em>{v.tag}</em>
-                            </span>
-                            <small>{es ? v.descEs : v.descEn}</small>
-                          </button>
-                          <button
-                            type="button"
-                            className="ps-vplay"
-                            aria-label={`Preview ${v.name}`}
-                            onClick={() => previewProfile(v)}
-                          >
-                            <Play size={15} fill="currentColor" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+            <div className="ps-vlib">
+              <div className="ps-vlib-head">
+                <b>Librería de voces IA de AXIS (flujo nativo)</b>
+                <small>Voces realistas de estudio + DSP profundo + mapeo automático a AXIS Live</small>
+              </div>
+              <div className="ps-vgrid">
+                {AI_VOICE_LIBRARY.map((v) => {
+                  const on = activeProfile.id === v.id;
+                  return (
+                    <div key={v.id} className={`ps-vcard ${on ? 'on' : ''}`}>
+                      <button
+                        type="button"
+                        className="ps-vcard-main"
+                        aria-pressed={on}
+                        onClick={() =>
+                          update({
+                            voiceProfile: v.id,
+                            engine: v.dspMode === 'ultron' ? 'ultron' : 'browser',
+                            ultronFx: v.ultronFx,
+                            kokoroVoice: v.male ? 'bm_george' : 'bf_emma',
+                          })
+                        }
+                      >
+                        <span className="ps-vcard-top">
+                          <b>{v.name}</b>
+                          <em>{v.tag}</em>
+                        </span>
+                        <small>{es ? v.descEs : v.descEn}</small>
+                      </button>
+                      <button
+                        type="button"
+                        className="ps-vplay"
+                        aria-label={`Probar ${v.name}`}
+                        onClick={() => previewProfile(v)}
+                      >
+                        <Play size={15} fill="currentColor" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
 
-                {link.openai && (
-                  <Card>
-                    <Switch
-                      name={es ? 'Voz HD Neural en nube (OpenAI PCM)' : 'Cloud Neural HD Voice (OpenAI PCM)'}
-                      now={es ? 'Flujo PCM 24 kHz en tiempo real con respaldo offline automático' : 'Real-time 24 kHz PCM streaming with automatic offline fallback'}
-                      on={!!s.cloudTts}
-                      onFlip={(on) => update({ cloudTts: on })}
-                    />
-                  </Card>
-                )}
-
-                {shownNative.length > 0 && (
-                  <label>
-                    {es ? 'Motor de voz neural del dispositivo' : 'Device neural voice base'}
-                    <select value={s.nativeVoice || ''} onChange={(e) => update({ nativeVoice: e.target.value })}>
-                      <option value="">{es ? 'Automática (mejor voz HD del idioma)' : 'Auto (best HD voice for language)'}</option>
-                      {shownNative.map((v) => (
-                        <option key={v.name} value={v.name}>
-                          {v.label} {v.gender === 'male' ? '♂' : v.gender === 'female' ? '♀' : ''}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                )}
-
-                <button
-                  type="button"
-                  className="ph-start"
-                  onClick={() => previewProfile(activeProfile)}
-                >
-                  {es ? `Probar voz: ${activeProfile.name}` : `Test voice: ${activeProfile.name}`}
-                </button>
-              </>
-            ) : (
-              <>
-                <label>
-                  Voice engine
-                  <select value={s.engine} onChange={(e) => update({ engine: e.target.value as Settings['engine'] })}>
-                    <option value="ultron">Ultron (deep, metallic)</option>
-                    <option value="browser">Phone voice (clean)</option>
-                    <option value="kokoro">Kokoro (your PC, about 3 s per sentence)</option>
-                  </select>
-                </label>
-                {s.engine === 'browser' ? (
-                  <label>
-                    Voice
-                    <select value={s.browserVoice} onChange={(e) => update({ browserVoice: e.target.value })}>
-                      <option value="">Auto (best British voice)</option>
-                      {p.phoneVoices.filter((v) => /^en/i.test(v.lang)).map((v) => <option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}
-                    </select>
-                  </label>
-                ) : (
-                  <label>
-                    Voice
-                    <select value={s.kokoroVoice} onChange={(e) => update({ kokoroVoice: e.target.value })}>
-                      {p.pcVoices.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-                    </select>
-                  </label>
-                )}
-              </>
+            {link.openai && (
+              <Card>
+                <Switch
+                  name="Voz HD Neural en nube (OpenAI PCM)"
+                  now="Flujo PCM 24 kHz en tiempo real con respaldo offline automático"
+                  on={!!s.cloudTts}
+                  onFlip={(on) => update({ cloudTts: on })}
+                />
+              </Card>
             )}
+
+            {shownNative.length > 0 && (
+              <label>
+                Motor de voz neural del dispositivo
+                <select value={s.nativeVoice || ''} onChange={(e) => update({ nativeVoice: e.target.value })}>
+                  <option value="">Automática (mejor voz HD del idioma)</option>
+                  {shownNative.map((v) => (
+                    <option key={v.name} value={v.name}>
+                      {v.label} {v.gender === 'male' ? '♂' : v.gender === 'female' ? '♀' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <button type="button" className="ph-start" onClick={() => previewProfile(activeProfile)}>
+              Probar voz: {activeProfile.name}
+            </button>
+
             <label>
-              <span>Speaking speed <output>{s.rate.toFixed(2)}×</output></span>
+              <span>Velocidad al hablar <output>{s.rate.toFixed(2)}×</output></span>
               <input type="range" min="0.7" max="1.5" step="0.05" value={s.rate} onChange={(e) => update({ rate: Number(e.target.value) })} />
             </label>
             <Card>
-              <Switch name="Say “Ultron” to start" now="Follow-ups within 30 seconds don’t need it" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
+              <Switch name="Di “AXIS” para activar" now="Las preguntas seguidas en 30 segundos no lo necesitan" on={s.wakeWord} onFlip={(on) => update({ wakeWord: on })} />
             </Card>
           </>
         )}
 
         {page === 'talk' && (
           <>
-            <Pick name="Replies" now={s.replyStyle} from={[['short', 'Short'], ['detailed', 'Detailed']]} onPick={(v) => update({ replyStyle: v })} />
+            <Pick name="Estilo de respuestas" now={s.replyStyle} from={[['short', 'Cortas'], ['detailed', 'Detalladas']]} onPick={(v) => update({ replyStyle: v })} />
             <label>
-              Ultron calls you
-              <input value={s.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="sir" />
+              Cómo te llama AXIS
+              <input value={s.callMe} onChange={(e) => update({ callMe: e.target.value })} placeholder="Eduardo" />
             </label>
             <label>
-              Who made it, when someone asks
-              <input value={s.creator} onChange={(e) => update({ creator: e.target.value })} placeholder="Your name" />
-              <small>Stays on this phone.</small>
+              Creador de AXIS
+              <input value={s.creator} onChange={(e) => update({ creator: e.target.value })} placeholder="Eduardo Pecchio" />
+              <small>Solo se guarda en este teléfono Android.</small>
             </label>
-            {p.adhd !== null && (
-              <Card>
-                <Switch name="ADHD mode" now="Short answers, the next step first, one step at a time. Kept on your PC" on={p.adhd} onFlip={p.onAdhd} />
-              </Card>
-            )}
           </>
         )}
 
         {page === 'look' && (
           <>
             <fieldset>
-              <legend>Your default look</legend>
+              <legend>Apariencia predeterminada</legend>
               <Card>
                 {LOOKS.map(([l, name, about]) => (
                   <label key={l} className="ps-row">
@@ -345,9 +278,9 @@ export function PhoneSettings(p: Props) {
                 ))}
               </Card>
             </fieldset>
-            <p className="jv-hint">Ultron opens with this one. Say “humanoid mode” or “orb mode”, or tap the figure at the top, to change it for now.</p>
+            <p className="jv-hint">AXIS abre con esta apariencia. Di “modo humanoide” o “modo orbe”, o toca el ícono superior.</p>
             <fieldset>
-              <legend>Colour <output>{p.accents[s.accent].label}</output></legend>
+              <legend>Color <output>{p.accents[s.accent].label}</output></legend>
               <div className="jv-swatches">
                 {(Object.keys(p.accents) as Settings['accent'][]).map((k) => (
                   <button key={k} className={s.accent === k ? 'on' : ''} style={{ '--sw': p.accents[k].c } as CSSProperties} onClick={() => update({ accent: k })} aria-label={p.accents[k].label} aria-pressed={s.accent === k} />
@@ -357,16 +290,16 @@ export function PhoneSettings(p: Props) {
           </>
         )}
 
-        {page === 'support' && <AxisProPage lang={s.lang} onApprovals={p.onApprovals} />}
+        {page === 'support' && <AxisProPage onApprovals={p.onApprovals} />}
 
         {page === 'about' && (
           <>
             <UpdateRow s={p.updates} />
             <Card>
-              <Row name="What’s new" now="What changed in each version" onClick={() => go('notes')} />
-              <Row name="What you can say" now="Examples for everything Ultron does" onClick={() => go('help')} />
+              <Row name="Novedades" now="Qué cambió en cada versión de AXIS" onClick={() => go('notes')} />
+              <Row name="Qué puedes pedir a AXIS" now="Ejemplos de todo lo que AXIS hace en tu Android" onClick={() => go('help')} />
             </Card>
-            <Links from={[['problem', 'Report a problem', 'Opens GitHub. Never post your AI keys'], ['privacy', 'Privacy', 'What leaves your phone, and where it goes'], ['star', 'Source code', 'Open source, by Nitish and contributors'], ['credits', 'Credits', 'The projects Pilot builds on']]} />
+            <Links from={[['problem', 'Reportar un problema', 'Abre GitHub. Nunca publiques tus llaves de IA'], ['privacy', 'Privacidad', 'Qué sale de tu Android y cómo se protege'], ['credits', 'Créditos open-source', 'Proyectos base y licencias']]} />
             <Reset onReset={p.onReset} />
           </>
         )}
@@ -385,11 +318,11 @@ export function PhoneSettings(p: Props) {
           <>
             {NOTES.map((n) => (
               <section key={n.version} aria-labelledby={`v${n.version}`}>
-                <h3 id={`v${n.version}`}>Version {n.version}{n.version === version && <small>You have this one</small>}</h3>
+                <h3 id={`v${n.version}`}>Versión {n.version}{n.version === version && <small>Instalada</small>}</h3>
                 <Card><Changes notes={n} /></Card>
               </section>
             ))}
-            <Links from={[['releases', 'All versions', 'On GitHub']]} />
+            <Links from={[['releases', 'Todas las versiones', 'En GitHub']]} />
           </>
         )}
       </div>
@@ -403,9 +336,9 @@ export function WhatsNew({ notes, onClose }: { notes: Notes; onClose: () => void
     <div className="ph-scrim up-over" onClick={onClose}>
       <style>{CSS}</style>
       <section className="ph-sheet ps-new" role="dialog" aria-modal="true" aria-labelledby="ps-new" onClick={(e) => e.stopPropagation()}>
-        <h2 id="ps-new">What’s new in {notes.version}</h2>
-        <div className="ps-scroll" tabIndex={0} role="group" aria-label="Changes"><Changes notes={notes} /></div>
-        <button className="ph-start" autoFocus onClick={onClose}>Got it</button>
+        <h2 id="ps-new">Novedades en AXIS {notes.version}</h2>
+        <div className="ps-scroll" tabIndex={0} role="group" aria-label="Cambios"><Changes notes={notes} /></div>
+        <button className="ph-start" autoFocus onClick={onClose}>Entendido</button>
       </section>
     </div>
   );
@@ -433,7 +366,6 @@ function Switch({ name, now, on, onFlip }: { name: string; now: string; on: bool
   );
 }
 
-/** One of two: both are in sight, one tap. */
 function Pick<T extends string>({ name, now, from, onPick }: { name: string; now: T; from: [T, string][]; onPick: (v: T) => void }) {
   return (
     <div className="ps-pick">
@@ -462,44 +394,34 @@ function Reset({ onReset }: { onReset: () => void }) {
   if (step !== 'ask')
     return (
       <>
-        <button className="jv-reset" onClick={() => setStep('ask')}>Reset settings</button>
-        {step && <p className="jv-hint" role="status">Done. Everything is back to how it came.</p>}
+        <button className="jv-reset" onClick={() => setStep('ask')}>Restablecer ajustes</button>
+        {step && <p className="jv-hint" role="status">Listo. Los ajustes volvieron a sus valores iniciales.</p>}
       </>
     );
   return (
-    <div className="ps-ask" role="alertdialog" aria-label="Reset settings?">
-      <p>Voice, language, conversation, look and colour go back to how they came. Your AI keys, PC link and memory stay.</p>
-      <button className="jv-reset jv-go" onClick={() => (onReset(), setStep('done'))}>Yes, reset</button>
-      <button className="jv-reset" autoFocus onClick={() => setStep('')}>Cancel</button>
+    <div className="ps-ask" role="alertdialog" aria-label="¿Restablecer ajustes?">
+      <p>Voz, idioma, conversación, apariencia y color volverán a sus valores iniciales. Tus llaves de IA y memoria se conservan.</p>
+      <button className="jv-reset jv-go" onClick={() => (onReset(), setStep('done'))}>Sí, restablecer</button>
+      <button className="jv-reset" autoFocus onClick={() => setStep('')}>Cancelar</button>
     </div>
   );
 }
 
-function AxisProPage({ lang, onApprovals }: { lang: string; onApprovals?: () => void }) {
-  const es = lang.startsWith('es');
-  const features = es
-    ? [
-        ['Axis Pilot Táctil (EdgeGuard)', 'Control completo de apps, gestos, toques inteligentes, capturas y bloqueo sin ventanas de pago.'],
-        ['Agente HyperOS 4.0 (Poco F8 Pro)', 'Telemetría en vivo, brillo, No Molestar, linterna, notificaciones con privacidad OTP y AutoStart.'],
-        ['Librería de Voces IA (Flujo Nativo)', '8 perfiles modernos (Ultron Neural, Ultron Prime, Axis, Nova, Orion, Aria) + voces HD del dispositivo + OpenAI PCM.'],
-        ['Visión IA y Gemma Offline', 'Análisis de cámara en vivo, reconocimiento dual y modelo Gemma 4 E2B 100% local en tu teléfono.'],
-      ]
-    : [
-        ['Axis Pilot Touch Engine (EdgeGuard)', 'Full app automation, smart gestures, screenshots and lock with zero paywalls or nags.'],
-        ['HyperOS 4.0 System Agent', 'Live telemetry, brightness, DND, flashlight, OTP-masked notifications & AutoStart deep links.'],
-        ['Modern AI Voice Library (Native Flow)', '8 curated AI voice profiles (Ultron Neural, Axis, Nova, Orion, Aria) + device HD voices + OpenAI PCM.'],
-        ['Live Vision & Offline Gemma', 'Real-time camera understanding and 100% local on-device Gemma 4 E2B support.'],
-      ];
+function AxisProPage({ onApprovals }: { onApprovals?: () => void }) {
+  const features = [
+    ['Open-Axis Unificado (Solo para Android)', 'Creado por Eduardo Pecchio. Un solo agente AXIS con voz, cámara, pantalla y control del sistema sin personalidades divididas.'],
+    ['AXIS Live · Voz Realista Full-Duplex', 'Conversación natural en vivo con Gemini Live u OpenAI Realtime, cancelación de eco e interrupción instantánea al hablar.'],
+    ['AXIS Control y Modo Guía Visual', 'Automatización táctil EdgeGuard, Modo Guía en overlay con anillos luminosos, píldora de confirmación y blackout de bancos y contraseñas.'],
+    ['Agente HyperOS 4.0 + AXIS Doctor', 'Telemetría en tiempo real, brillo, No Molestar, linterna, notificaciones con privacidad OTP, AutoStart y diagnóstico en 1 toque.'],
+  ];
   return (
     <>
       <div className="ps-pro-hero">
         <span className="ps-pro-badge">
-          <Sparkles size={14} /> {es ? 'AXIS PRO · TODO LIBERADO' : 'AXIS PRO · FULLY UNLOCKED'}
+          <Sparkles size={14} /> OPEN-AXIS PRO · SOLO PARA ANDROID
         </span>
         <p>
-          {es
-            ? 'Todas las herramientas Pro y Pilot están integradas y activas permanentemente dentro de Axis Utron.'
-            : 'Every Pro and Pilot capability is integrated and permanently active inside Axis Utron.'}
+          Creado por <b>Eduardo Pecchio</b>. Todas las capacidades de AXIS están liberadas e integradas de forma nativa en tu Android.
         </p>
       </div>
       <Card>
@@ -516,7 +438,7 @@ function AxisProPage({ lang, onApprovals }: { lang: string; onApprovals?: () => 
       {onApprovals && (
         <button type="button" className="ph-start" onClick={onApprovals}>
           <ShieldCheck size={18} style={{ verticalAlign: 'middle', marginRight: 8 }} />
-          {es ? 'Abrir Centro de Aprobación HyperOS 4.0' : 'Open HyperOS 4.0 Approval Center'}
+          Abrir Centro de Aprobación Android / HyperOS 4.0
         </button>
       )}
     </>
@@ -572,8 +494,6 @@ const CSS = `
 .ps-pro-row{display:flex;align-items:flex-start;gap:12px;padding:14px 16px}
 .ps-pro-row svg{flex:none;margin-top:2px;color:#4be08a}
 .ps-pro-row b{display:block;font-size:15px}
-/* narrow phones, big text: the colours wrap */
 .jv-phone .ps .jv-swatches{flex-wrap:wrap;justify-content:flex-start;gap:12px}
 @media (prefers-reduced-motion:reduce){.jv-phone .jv-drawer.ps,.ps-page{animation:none}}
 `;
-
