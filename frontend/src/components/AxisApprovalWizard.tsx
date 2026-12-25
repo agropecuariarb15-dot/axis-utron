@@ -102,33 +102,37 @@ export function AxisApprovalWizard(p: {
     {
       id: 'restricted',
       done: !!ag?.pilotEnabled,
-      titleEs: '1. Ajustes restringidos (HyperOS 4.0)',
-      titleEn: '1. Restricted settings (HyperOS 4.0)',
-      descEs: 'En Info de app toca los 3 puntos ⋮ arriba → "Permitir ajustes restringidos". Necesario para Accesibilidad.',
-      descEn: 'In App Info tap the 3 dots ⋮ top-right → "Allow restricted settings". Required for Accessibility.',
+      titleEs: '1. Desbloquear ajustes restringidos (si Android lo pide)',
+      titleEn: '1. Allow restricted settings (if Android asks)',
+      descEs:
+        'En HyperOS 4.0 entra a "Info. de la aplicación" y toca los 3 puntos (⋮) arriba a la derecha → "Permitir ajustes restringidos". Si esa opción NO aparece todavía, salta directo al Paso 2: Android la desbloquea en cuanto intentas activar AXIS Control por primera vez.',
+      descEn:
+        'In HyperOS 4.0 open "App Info" and tap the 3 dots (⋮) top-right → "Allow restricted settings". If it does not appear yet, jump to Step 2 first: Android unlocks it after your first attempt to turn on AXIS Control.',
       ctaEs: 'Abrir Info',
       ctaEn: 'App Info',
       onAction: () =>
         void openStep(
           'app_info',
-          'Toca los 3 puntos ⋮ arriba a la derecha → "Permitir ajustes restringidos" y regresa aquí.',
-          'Tap the 3 dots ⋮ top-right → "Allow restricted settings", then return here.',
+          'Busca los 3 puntos (⋮) arriba a la derecha → "Permitir ajustes restringidos". ¿No sale? Vuelve y pulsa el Paso 2 primero: es normal en HyperOS 4.0.',
+          'Tap the 3 dots (⋮) top-right → "Allow restricted settings". Not listed? Go back and tap Step 2 first.',
         ),
     },
     {
       id: 'accessibility',
       done: !!ag?.pilotEnabled,
-      titleEs: '2. Accesibilidad · AXIS Control',
-      titleEn: '2. Accessibility · AXIS Control',
-      descEs: 'Control táctil en apps, Modo Guía visual, lectura de pantalla, capturas, bloqueo y gestos EdgeGuard.',
-      descEn: 'Touch automation, visual Guide Mode, screen reading, screenshots, lock & EdgeGuard gestures.',
-      ctaEs: ag?.pilotEnabled ? 'Activo' : 'Activar',
-      ctaEn: ag?.pilotEnabled ? 'Active' : 'Enable',
+      titleEs: '2. Accesibilidad → buscar "AXIS Control"',
+      titleEn: '2. Accessibility → find "AXIS Control"',
+      descEs:
+        'Al abrir Accesibilidad verás 4 pestañas (General, Visión, Escucha, Físico). Quédate en "General", baja hasta "Apps descargadas" (o "Servicios instalados"), toca "AXIS Control" y enciende el interruptor "Usar AXIS Control". No hace falta tocar TalkBack ni ningún otro botón.',
+      descEn:
+        'Accessibility shows 4 tabs (General, Vision, Hearing, Physical). Stay on "General", scroll down to "Downloaded apps", tap "AXIS Control", and toggle "Use AXIS Control" ON. You do not need TalkBack or any other option.',
+      ctaEs: ag?.pilotEnabled ? 'Activo' : 'Ir a AXIS Control',
+      ctaEn: ag?.pilotEnabled ? 'Active' : 'Open AXIS Control',
       onAction: () =>
         void openStep(
           'accessibility',
-          'Entra en "Apps descargadas" → "AXIS Control" → Activar.',
-          'Open "Downloaded apps" → "AXIS Control" → Switch ON.',
+          'En Accesibilidad quédate en "General" → baja hasta "Apps descargadas" → toca "AXIS Control" → enciende el interruptor.',
+          'In Accessibility stay on "General" → scroll to "Downloaded apps" → tap "AXIS Control" → toggle ON.',
         ),
     },
     {

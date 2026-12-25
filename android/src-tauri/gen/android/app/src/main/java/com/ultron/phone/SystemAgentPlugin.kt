@@ -733,7 +733,15 @@ class SystemAgentPlugin(private val activity: Activity) : Plugin(activity) {
                 Intent(Settings.ACTION_SETTINGS),
             ) to "Opening Notification Access settings."
             "app_info" -> tryStart(appInfo) to "Opening App Info (tap 3 dots -> Allow restricted settings)."
-            "accessibility" -> tryStart(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) to "Opening Accessibility settings."
+            "accessibility" -> {
+                val component = ComponentName(activity.packageName, "${activity.packageName}.PilotService").flattenToString()
+                val args = android.os.Bundle().apply { putString(":settings:fragment_args_key", component) }
+                val direct = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                    putExtra(":settings:fragment_args_key", component)
+                    putExtra(":settings:show_fragment_args", args)
+                }
+                tryStart(direct, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) to "Busca 'AXIS Control' en Accesibilidad (o baja en 'General' hasta 'Apps descargadas') y actívalo."
+            }
             "write_settings" -> tryStart(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, pkgUri), appInfo) to "Opening Modify System Settings."
             "dnd_access" -> tryStart(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), Intent(Settings.ACTION_SOUND_SETTINGS)) to "Opening Do Not Disturb access."
             "overlay" -> tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri), appInfo) to "Opening Display Over Other Apps."

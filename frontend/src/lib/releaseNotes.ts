@@ -6,6 +6,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.6.1',
+    items: [
+      ['Guía amigable de permisos en HyperOS 4.0', 'Los pasos 1 y 2 ahora explican claramente qué buscar en Info. de la aplicación y en Accesibilidad (pestaña General → Apps descargadas → AXIS Control) sin confundirte con TalkBack ni otros botones.'],
+      ['Salto directo a AXIS Control', 'El botón de Accesibilidad intenta abrir y resaltar directamente el interruptor de AXIS Control dentro de los ajustes de Android/HyperOS.'],
+    ],
+  },
+  {
     version: '1.6.0',
     items: [
       ['Arreglo del cierre al abrir (v1.5.0)', 'La compilación release eliminaba por error el constructor interno de la base de datos de WorkManager y la app se cerraba al iniciar. Ahora queda protegido y verificado dentro del APK.'],
