@@ -6,6 +6,17 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '1.6.0',
+    items: [
+      ['Arreglo del cierre al abrir (v1.5.0)', 'La compilación release eliminaba por error el constructor interno de la base de datos de WorkManager y la app se cerraba al iniciar. Ahora queda protegido y verificado dentro del APK.'],
+      ['Rutinas proactivas', 'AXIS crea tareas diarias, semanales, por intervalo o de una sola vez que se ejecutan en segundo plano, sobreviven al reinicio del teléfono, te notifican el resultado y quedan registradas en MEMORY.md.'],
+      ['Workspace seguro y habilidades SKILL.md', 'AXIS crea, edita y lee archivos en Axis_AI_Memory/workspace/ con protección de rutas y cuota de 50 MB, exporta a Documents/ y carga habilidades declarativas skills/*/SKILL.md.'],
+      ['Investigación web protegida', 'Búsqueda multi-motor (DuckDuckGo, Bing, Wikipedia), lectura limpia de páginas con protección SSRF, paginación para no saturar el contexto y vallado anti-inyección.'],
+      ['Aprobación humana para acciones sensibles', 'Tarjetas Permitir una vez, Permitir en esta tarea o Rechazar; modos Estricto, Auto y Libre que solo tú controlas; pagos y apps bancarias siempre preguntan.'],
+      ['Panel Rutinas en el Chat Pro', 'Nueva pestaña para ver, ejecutar, pausar o borrar rutinas, revisar ejecuciones recientes, abrir archivos del workspace y ver habilidades instaladas.'],
+    ],
+  },
+  {
     version: '1.5.0',
     items: [
       ['Chat Pro completo (estilo Open WebUI, LobeChat y LibreChat)', 'Ventana de chat a pantalla completa con barra de entrada integrada, Markdown completo, bloques de código copiables, tablas, fórmulas LaTeX, razonamiento colapsable, adjuntos de imágenes o archivos, selector dinámico de modelo y acciones por mensaje (Copiar, Escuchar, Regenerar).'],

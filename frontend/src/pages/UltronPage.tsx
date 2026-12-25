@@ -49,6 +49,16 @@ import {
   type AxisToolEvent,
 } from '../lib/axisMemory';
 import { getTelemetry, systemContextNote } from '../lib/systemAgent';
+import {
+  AXIS_AUTONOMOUS_TOOLS_NOTE,
+  TOOL_LABELS,
+  describeToolCall,
+  executeAxisTool,
+  extractToolDirectives,
+  formatToolResult,
+  type ApprovalChoice,
+  type PendingApproval,
+} from '../lib/axisTools';
 import { resolveVoiceProfile, type AiVoiceProfileId } from '../lib/voiceLibrary';
 import { IN_APP, VisionMode, visionFrame } from '../components/VisionMode';
 import { OrbParams, demoFrame, resolveOrbState, splitStatusFrames, type Effort, type OrbEvent, type OrbState } from '../lib/orbStates';
@@ -426,6 +436,34 @@ export function UltronPage() {
   const activeConvIdRef = useRef<string | null>(null);
   activeConvIdRef.current = activeConvId;
   const [chatMessages, setChatMessages] = useState<AxisChatMessage[]>([]);
+  // Human-in-the-Loop: sensitive autonomous tool calls wait here for Eduardo's decision.
+  const [pendingApprovals, setPendingApprovals] = useState<PendingApproval[]>([]);
+  const resolveApproval = useCallback(async (item: PendingApproval, choice: ApprovalChoice) => {
+    setPendingApprovals((prev) => prev.filter((a) => a.fingerprint !== item.fingerprint));
+    const convId = item.conversationId || activeConvIdRef.current || '';
+    let content: string;
+    let tools: AxisToolEvent[];
+    if (choice === 'deny') {
+      content = `Acción rechazada: ${item.summary}. No hice nada.`;
+      tools = [{ kind: 'tool', label: `${TOOL_LABELS[item.toolName] || item.toolName} · rechazada`, detail: item.summary }];
+    } else {
+      const res = await executeAxisTool(item.toolName, item.argsJson, convId || 'axis', choice);
+      content = formatToolResult(item.toolName, item.summary, res).trim();
+      tools = [
+        {
+          kind: 'tool',
+          label: `${TOOL_LABELS[item.toolName] || item.toolName} · ${choice === 'task' ? 'permitida en esta tarea' : 'permitida una vez'}`,
+          detail: item.summary,
+        },
+      ];
+    }
+    setChatMessages((prev) => [
+      ...prev,
+      { id: Date.now(), conversationId: convId, role: 'ultron', content, model: 'AXIS Tools', tools, createdAt: Date.now() },
+    ]);
+    historyRef.current.push({ role: 'assistant', content });
+    if (convId) void appendMessage({ conversationId: convId, role: 'ultron', content, model: 'AXIS Tools', tools }).catch(() => undefined);
+  }, []);
   const [selectedModel, setSelectedModel] = useState<string>(() => {
     try {
       return localStorage.getItem('axis.model') || 'auto';
@@ -1362,7 +1400,7 @@ export function UltronPage() {
           ? await Promise.all([getMemoryMarkdown().catch(() => null), searchAllMemory(text, 6).catch(() => [])])
           : [null, []];
       const tier2Prompt = memMdRes ? buildMemorySystemPrompt(memMdRes.markdown, ftsHits) : memoryNote();
-      const known = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + sysCtx + tier2Prompt + (await facts(text, abort.signal)) : '';
+      const known = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + AXIS_AUTONOMOUS_TOOLS_NOTE + sysCtx + tier2Prompt + (await facts(text, abort.signal)) : '';
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
       const maxTok = chatOpenRef.current ? 1600 : s.replyStyle === 'short' ? 300 : 900;
@@ -1578,6 +1616,27 @@ export function UltronPage() {
         }
       }
 
+      // Execute autonomous AXIS tools ([tool:name]{json}[/tool]) through the native HITL security gate.
+      let toolAppendix = '';
+      if (onPhone() && full && runId === runIdRef.current) {
+        const calls = extractToolDirectives(full);
+        for (const call of calls) {
+          const summary = describeToolCall(call.tool, call.args);
+          orbRef.current.tools += 1;
+          const res = await executeAxisTool(call.tool, call.args, convId || 'axis');
+          orbRef.current.tools = Math.max(0, orbRef.current.tools - 1);
+          if (runId !== runIdRef.current) return;
+          if (res.status === 'needs_confirmation') {
+            setPendingApprovals((prev) => [...prev.filter((a) => a.fingerprint !== res.fingerprint), { ...res, summary, conversationId: convId }]);
+            if (!chatOpenRef.current) setChatOpen(true);
+            activeTools.push({ kind: 'tool', label: `${TOOL_LABELS[call.tool]} · esperando aprobación`, detail: summary });
+          } else {
+            activeTools.push({ kind: 'tool', label: `${TOOL_LABELS[call.tool]} · ${res.status === 'ok' ? 'hecho' : 'error'}`, detail: summary });
+          }
+          toolAppendix += formatToolResult(call.tool, summary, res);
+        }
+      }
+
       // Seamless inline handoff: if AXIS decided to open camera, guide, or act on an app.
       const inline = onPhone() ? parseInlineAxisAction(full) : null;
       if (inline && runId === runIdRef.current) {
@@ -1623,8 +1682,9 @@ export function UltronPage() {
       if (runId !== runIdRef.current) return;
       if (full) orbBeat('doneAt');
       orbRef.current.effort = 'easy';
-      const cleanedMarkdown = stripMemoryDirectives(full.replace(/\[axis:[^\]]*\]/gi, ''));
-      const cleanedSpeech = cleanForSpeech(cleanedMarkdown);
+      const replyMarkdown = stripMemoryDirectives(full.replace(/\[axis:[^\]]*\]/gi, ''));
+      const cleanedSpeech = cleanForSpeech(replyMarkdown);
+      const cleanedMarkdown = (replyMarkdown + toolAppendix).trim();
       if (onPhone() && cleanedMarkdown) {
         setChatMessages((prev) =>
           prev.length ? [...prev.slice(0, -1), { ...prev[prev.length - 1], content: cleanedMarkdown, model: activeRouteName, tools: [...activeTools] }] : prev,
@@ -2618,6 +2678,8 @@ export function UltronPage() {
           modelOptions={availableModelOptions(phoneLink, gemmaReady)}
           selectedModel={selectedModel}
           liveActive={liveActive}
+          pendingApprovals={pendingApprovals}
+          onApproval={(item, choice) => void resolveApproval(item, choice)}
           onSelectModel={changeSelectedModel}
           onSelectConversation={(id) => void selectConversation(id)}
           onNewConversation={() => void startNewConversation()}

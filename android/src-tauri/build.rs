@@ -72,6 +72,23 @@ fn main() {
                     "syncDriveNow",
                     "restoreDriveNow",
                 ]),
+            )
+            .plugin(
+                "axistools",
+                plugin(&[
+                    "getToolsSchema",
+                    "getSecurityMode",
+                    "setSecurityMode",
+                    "executeTool",
+                    "listTasks",
+                    "toggleTask",
+                    "deleteTask",
+                    "runTaskNow",
+                    "listTaskRuns",
+                    "listWorkspaceFiles",
+                    "readWorkspaceFile",
+                    "exportWorkspaceFile",
+                ]),
             ),
     )
     .expect("tauri build");

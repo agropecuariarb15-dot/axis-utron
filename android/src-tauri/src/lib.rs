@@ -92,6 +92,17 @@ fn axis_memory<R: Runtime>() -> TauriPlugin<R> {
         .build()
 }
 
+/// AXIS Tools: unified autonomous agent tools (scheduled tasks, safe workspace & SKILL.md, web search/scrape, device actions + HITL security gate).
+fn axis_tools<R: Runtime>() -> TauriPlugin<R> {
+    Builder::new("axistools")
+        .setup(|_app, _api| {
+            #[cfg(target_os = "android")]
+            _api.register_android_plugin("com.ultron.phone", "AxisToolsPlugin")?;
+            Ok(())
+        })
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -103,6 +114,7 @@ pub fn run() {
         .plugin(system_agent())
         .plugin(axis_live())
         .plugin(axis_memory())
+        .plugin(axis_tools())
         .run(tauri::generate_context!())
         .expect("error while running AXIS");
 }

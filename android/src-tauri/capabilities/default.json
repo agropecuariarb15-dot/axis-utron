@@ -12,6 +12,7 @@
     "ultronupdate:default",
     "ultronsystem:default",
     "axislive:default",
-    "axismemory:default"
+    "axismemory:default",
+    "axistools:default"
   ]
 }

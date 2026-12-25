@@ -21,5 +21,17 @@
 #-renamesourcefileattribute SourceFile
 # Gemma: its native code looks these classes up by name.
 -keep class com.google.ai.edge.litertlm.** { *; }
-# Keep Ultron Tauri plugins, InvokeArg models, and Android services intact in release builds.
+# Keep AXIS Tauri plugins, InvokeArg models, Workers, Receivers, and Android services intact in release builds.
 -keep class com.ultron.phone.** { *; }
+# Fix R8 full-mode stripping of WorkManager's internal Room WorkDatabase_Impl.<init>() and Startup Initializers.
+-keep class androidx.work.** { *; }
+-keep class androidx.room.** { *; }
+-keep class androidx.sqlite.** { *; }
+-keep class androidx.startup.** { *; }
+-keep class * extends androidx.room.RoomDatabase { <init>(...); }
+-keep class * extends androidx.work.ListenableWorker { <init>(...); }
+-keep class * implements androidx.startup.Initializer { <init>(...); }
+-keep class androidx.work.impl.WorkDatabase_Impl { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
+

@@ -8,7 +8,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { onPhone } from './phone';
 
 export type AxisToolEvent = {
-  kind: 'memory_save' | 'memory_update' | 'memory_search' | 'vision' | 'guide' | 'hands' | 'system';
+  kind: 'memory_save' | 'memory_update' | 'memory_search' | 'vision' | 'guide' | 'hands' | 'system' | 'tool';
   label: string;
   detail: string;
 };
@@ -135,10 +135,13 @@ export function extractMemoryDirectives(reply: string): ParsedMemoryDirective[] 
   return out;
 }
 
-/** Strips memory tool directives from displayed or spoken replies. */
+/** Strips memory and autonomous tool directives from displayed or spoken replies. */
 export const stripMemoryDirectives = (text: string): string =>
   text
     .replace(/\[memory:(?:save|update|search):[^\]]*\]/gi, '')
+    .replace(/\[tool:[a-z_]+\][\s\S]*?\[\/tool\]/gi, '')
+    .replace(/\[tool:[^\]]*\][\s\S]*$/i, '')
+    .replace(/\[tool:[^\]]*$/i, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 

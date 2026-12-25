@@ -47,6 +47,24 @@ import {
   type AxisMemoryItem,
   type AxisSearchHit,
 } from '../lib/axisMemory';
+import {
+  deleteAxisTask,
+  exportWorkspaceFile,
+  listAxisTaskRuns,
+  listAxisTasks,
+  listWorkspace,
+  readWorkspaceFile,
+  runAxisTaskNow,
+  toggleAxisTask,
+  TOOL_LABELS,
+  type ApprovalChoice,
+  type AxisSkill,
+  type AxisTask,
+  type AxisTaskRun,
+  type AxisWorkspaceFile,
+  type PendingApproval,
+} from '../lib/axisTools';
+import { CalendarClock, Pause, Play, ShieldAlert } from 'lucide-react';
 
 export type ChatAttachment = {
   kind: 'image' | 'text';
@@ -63,6 +81,8 @@ type Props = {
   modelOptions: ModelOption[];
   selectedModel: string;
   liveActive?: boolean;
+  pendingApprovals?: PendingApproval[];
+  onApproval?: (item: PendingApproval, choice: ApprovalChoice) => void;
   onSelectModel: (modelId: string) => void;
   onSelectConversation: (id: string) => void;
   onNewConversation: () => void;
@@ -252,7 +272,19 @@ function groupConversations(list: AxisConversation[]): Array<[string, AxisConver
  */
 export function AxisChatView(p: Props) {
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<'chats' | 'memory'>('chats');
+  const [drawerTab, setDrawerTab] = useState<'chats' | 'memory' | 'routines'>('chats');
+  const [tasks, setTasks] = useState<AxisTask[]>([]);
+  const [runs, setRuns] = useState<AxisTaskRun[]>([]);
+  const [wsFiles, setWsFiles] = useState<AxisWorkspaceFile[]>([]);
+  const [skills, setSkills] = useState<AxisSkill[]>([]);
+  const [preview, setPreview] = useState<{ path: string; content: string } | null>(null);
+  const refreshRoutines = async () => {
+    const [t, r, ws] = await Promise.all([listAxisTasks(), listAxisTaskRuns(), listWorkspace()]);
+    setTasks(t);
+    setRuns(r);
+    setWsFiles(ws.files);
+    setSkills(ws.skills);
+  };
   const [modelPicker, setModelPicker] = useState(false);
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<ChatAttachment | null>(null);
@@ -289,6 +321,7 @@ export function AxisChatView(p: Props) {
 
   useEffect(() => {
     if (drawerOpen) void refreshMemoryDrawer();
+    if (drawerOpen && drawerTab === 'routines') void refreshRoutines();
   }, [drawerOpen, drawerTab]);
 
   useEffect(() => {
@@ -494,6 +527,39 @@ export function AxisChatView(p: Props) {
         )}
       </main>
 
+      {/* Human-in-the-Loop approval cards for sensitive autonomous actions */}
+      {(p.pendingApprovals ?? []).length > 0 && (
+        <div className="ac-hitl-stack" role="alertdialog" aria-label="Aprobaciones pendientes de AXIS">
+          {(p.pendingApprovals ?? []).map((a) => (
+            <div key={a.fingerprint} className={`ac-hitl ${a.isFinancial ? 'ac-hitl-fin' : ''}`}>
+              <div className="ac-hitl-head">
+                <ShieldAlert size={17} aria-hidden />
+                <div>
+                  <b>{TOOL_LABELS[a.toolName] || a.toolName} · requiere tu aprobación</b>
+                  <small>{a.summary}</small>
+                </div>
+              </div>
+              <p className="ac-hitl-reason">
+                {a.reason} <em>Riesgo: {a.riskLevel}</em>
+              </p>
+              <div className="ac-hitl-btns">
+                <button type="button" className="ok" onClick={() => p.onApproval?.(a, 'once')}>
+                  Permitir una vez
+                </button>
+                {a.canAllowForTask && !a.isFinancial && (
+                  <button type="button" onClick={() => p.onApproval?.(a, 'task')}>
+                    Permitir en esta tarea
+                  </button>
+                )}
+                <button type="button" className="no" onClick={() => p.onApproval?.(a, 'deny')}>
+                  Rechazar
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Pending Attachment Preview */}
       {attachment && (
         <div className="ac-att-bar">
@@ -572,6 +638,9 @@ export function AxisChatView(p: Props) {
               </button>
               <button type="button" role="tab" aria-selected={drawerTab === 'memory'} onClick={() => setDrawerTab('memory')}>
                 MEMORY.md ({memories.length})
+              </button>
+              <button type="button" role="tab" aria-selected={drawerTab === 'routines'} onClick={() => setDrawerTab('routines')}>
+                Rutinas
               </button>
             </div>
 
@@ -663,6 +732,106 @@ export function AxisChatView(p: Props) {
                     ))}
                   </div>
                 )}
+              </div>
+            ) : drawerTab === 'routines' ? (
+              <div className="ac-drawer-body">
+                <div className="ac-mem-actions">
+                  <button type="button" onClick={() => void refreshRoutines()}>
+                    <RefreshCw size={14} /> Actualizar
+                  </button>
+                </div>
+                <span className="ac-group-label">Rutinas programadas ({tasks.length})</span>
+                {tasks.length === 0 && (
+                  <p className="ac-muted">Pídele a AXIS algo como “cada día a las 8:00 busca noticias de IA y guárdalas”.</p>
+                )}
+                {tasks.map((t) => (
+                  <div key={t.id} className="ac-task">
+                    <div className="ac-task-main">
+                      <b>
+                        <CalendarClock size={13} aria-hidden /> {t.name}
+                      </b>
+                      <small>
+                        {t.enabled ? 'Activa' : 'Pausada'} · {t.scheduleType} {t.triggerSpec}
+                        {t.nextRunAt > 0 && t.enabled
+                          ? ` · próxima ${new Date(t.nextRunAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+                          : ''}
+                      </small>
+                      <small className="ac-task-ins">{t.instruction}</small>
+                    </div>
+                    <div className="ac-task-btns">
+                      <button type="button" aria-label="Ejecutar ahora" onClick={() => void runAxisTaskNow(t.id).then(() => notify(`Ejecutando “${t.name}”…`))}>
+                        <Play size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t.enabled ? 'Pausar rutina' : 'Reanudar rutina'}
+                        onClick={() => void toggleAxisTask(t.id, !t.enabled).then(refreshRoutines)}
+                      >
+                        {t.enabled ? <Pause size={14} /> : <RefreshCw size={14} />}
+                      </button>
+                      <button type="button" aria-label="Eliminar rutina" onClick={() => void deleteAxisTask(t.id).then(refreshRoutines)}>
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {runs.length > 0 && <span className="ac-group-label">Ejecuciones recientes</span>}
+                {runs.slice(0, 8).map((r) => (
+                  <div key={r.id} className={`ac-run ${r.status === 'ok' ? '' : 'err'}`}>
+                    <b>{r.taskName}</b>
+                    <small>
+                      {new Date(r.ranAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · {r.status}
+                    </small>
+                    <small>{r.summary.slice(0, 160)}</small>
+                  </div>
+                ))}
+
+                <span className="ac-group-label">Workspace ({wsFiles.length} archivos)</span>
+                {wsFiles.length === 0 && <p className="ac-muted">Los archivos que cree AXIS aparecerán aquí (Axis_AI_Memory/workspace/).</p>}
+                {wsFiles.slice(0, 30).map((f) => (
+                  <div key={f.path} className="ac-conv">
+                    <button
+                      type="button"
+                      className="ac-conv-main"
+                      onClick={() => void readWorkspaceFile(f.path).then((content) => setPreview({ path: f.path, content }))}
+                    >
+                      <b>
+                        <FileText size={12} aria-hidden /> {f.path}
+                      </b>
+                      <small>{(f.size / 1024).toFixed(1)} KB</small>
+                    </button>
+                    <button
+                      type="button"
+                      className="ac-conv-del"
+                      aria-label="Exportar a Documents"
+                      onClick={() => void exportWorkspaceFile(f.path).then(notify).catch((e) => notify(String(e)))}
+                    >
+                      <FolderDown size={15} />
+                    </button>
+                  </div>
+                ))}
+                {preview && (
+                  <div className="ac-md-editor">
+                    <div className="ac-preview-head">
+                      <b>{preview.path}</b>
+                      <button type="button" onClick={() => setPreview(null)} aria-label="Cerrar vista previa">
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <pre className="ac-preview">{preview.content}</pre>
+                  </div>
+                )}
+
+                {skills.length > 0 && <span className="ac-group-label">Habilidades SKILL.md ({skills.length})</span>}
+                {skills.map((sk) => (
+                  <div key={sk.path} className="ac-run">
+                    <b>{sk.name}</b>
+                    <small>
+                      {sk.category} · {sk.description}
+                    </small>
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="ac-drawer-body">
@@ -841,4 +1010,25 @@ const CSS = `
 .ac-mem-item div{flex:1;min-width:0}.ac-mem-item em{display:block;font-style:normal;font-size:11px;color:#ff9a5a;font-weight:600}.ac-mem-item span{display:block;font-size:13px;line-height:1.4;margin-top:2px}
 .ac-mem-item button{flex:none;border:0;background:none;color:#cdaea9;padding:4px}
 .ac-muted{font-size:13px;color:#a88782;text-align:center;padding:12px 6px}
+.ac-hitl-stack{display:flex;flex-direction:column;gap:8px;margin:0 12px 8px;max-height:46vh;overflow-y:auto}
+.ac-hitl{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:18px;background:linear-gradient(160deg,rgba(255,170,60,.16),rgba(30,12,8,.96));border:1px solid rgba(255,170,60,.45);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.ac-hitl-fin{background:linear-gradient(160deg,rgba(255,42,31,.22),rgba(30,8,8,.96));border-color:rgba(255,80,60,.6)}
+.ac-hitl-head{display:flex;gap:9px;align-items:flex-start;color:#ffc27a}
+.ac-hitl-head b{display:block;font-size:14px;color:#fff4f1}.ac-hitl-head small{display:block;font-size:12px;color:#f0d2c4;margin-top:2px;overflow-wrap:anywhere}
+.ac-hitl-reason{margin:0;font-size:12px;line-height:1.4;color:#e0c2b8}.ac-hitl-reason em{font-style:normal;color:#ffb36b;margin-left:4px}
+.ac-hitl-btns{display:flex;flex-wrap:wrap;gap:6px}
+.ac-hitl-btns button{flex:1 1 auto;min-height:38px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.07);color:#fff4f1;font-size:13px;font-weight:600}
+.ac-hitl-btns button.ok{background:#4be08a;border-color:#4be08a;color:#06210f}
+.ac-hitl-btns button.no{background:rgba(255,42,31,.2);border-color:rgba(255,80,60,.5)}
+.ac-task{display:flex;gap:8px;align-items:flex-start;padding:10px;border-radius:14px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08)}
+.ac-task-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.ac-task-main b{display:flex;align-items:center;gap:5px;font-size:13px}.ac-task-main small{font-size:11px;color:#cdaea9;overflow-wrap:anywhere}
+.ac-task-ins{color:#a88782!important}
+.ac-task-btns{display:flex;gap:2px}.ac-task-btns button{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:10px;background:rgba(255,255,255,.07);color:#fff4f1}
+.ac-run{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:12px;background:rgba(75,224,138,.07);border:1px solid rgba(75,224,138,.18)}
+.ac-run.err{background:rgba(255,42,31,.08);border-color:rgba(255,80,60,.25)}
+.ac-run b{font-size:12px}.ac-run small{font-size:11px;color:#cdaea9;overflow-wrap:anywhere}
+.ac-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.ac-preview-head button{border:0;background:none;color:#cdaea9}
+.ac-preview{margin:0;max-height:40vh;overflow:auto;padding:10px;border-radius:12px;background:#0a0405;border:1px solid rgba(255,255,255,.1);font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere;color:#ffd8d0}
 `;

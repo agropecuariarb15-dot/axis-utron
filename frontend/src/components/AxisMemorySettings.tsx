@@ -8,6 +8,13 @@ import {
   syncDriveNow,
   type AxisDriveStatus,
 } from '../lib/axisMemory';
+import { getSecurityMode, setSecurityMode, type AxisSecurityMode } from '../lib/axisTools';
+
+const SEC_MODES: [AxisSecurityMode, string, string][] = [
+  ['strict', 'Estricto', 'Pide aprobación para todo lo que no sea solo lectura.'],
+  ['auto', 'Auto', 'Recomendado: aprueba lo reversible, pregunta lo sensible. Pagos siempre preguntan.'],
+  ['off', 'Libre', 'Solo pregunta acciones irreversibles, mensajes o pagos.'],
+];
 
 const KEYSTORE_SHA1 = 'DB:AE:E4:00:DB:FA:7E:3C:97:14:60:BA:C6:3F:C2:78:8A:82:36:0F';
 
@@ -22,10 +29,12 @@ export function AxisMemorySettings() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
   const [copiedSha, setCopiedSha] = useState(false);
+  const [secMode, setSecMode] = useState<AxisSecurityMode>('auto');
 
   const load = async () => {
     try {
       setStatus(await getDriveStatus());
+      setSecMode(await getSecurityMode());
     } catch (e) {
       setNote(String((e as Error)?.message ?? e));
     }
@@ -200,6 +209,37 @@ export function AxisMemorySettings() {
         )}
       </div>
 
+      <div className="am-card">
+        <div className="am-head">
+          <ShieldCheck size={17} />
+          <div>
+            <b>Seguridad de herramientas autónomas</b>
+            <small>Solo tú puedes cambiar esto; AXIS nunca puede modificarlo.</small>
+          </div>
+        </div>
+        <div className="am-sec" role="radiogroup" aria-label="Modo de seguridad">
+          {SEC_MODES.map(([id, label, detail]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={secMode === id}
+              className={secMode === id ? 'on' : ''}
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setSecMode(await setSecurityMode(id));
+                  setNote(`Modo de seguridad: ${label}`);
+                })
+              }
+            >
+              <b>{label}</b>
+              <small>{detail}</small>
+            </button>
+          ))}
+        </div>
+      </div>
+
       <div className="am-card am-sha">
         <div className="am-head">
           <ShieldCheck size={17} />
@@ -245,4 +285,8 @@ const CSS = `
 .am-sha-box{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#0a0405;border:1px solid rgba(255,255,255,.1)}
 .am-sha-box code{flex:1;min-width:0;font-size:11px;overflow-wrap:anywhere;color:#ffd8d0}
 .am-sha-box button{flex:none;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:#fff}
+.am-sec{display:flex;flex-direction:column;gap:6px}
+.am-sec button{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.25);color:#fff4f1;text-align:left}
+.am-sec button.on{border-color:var(--acc,#ff2a1f);background:color-mix(in srgb,var(--acc,#ff2a1f) 18%,rgba(0,0,0,.3))}
+.am-sec button b{font-size:14px}.am-sec button small{font-size:12px;color:#cdaea9}
 `;
