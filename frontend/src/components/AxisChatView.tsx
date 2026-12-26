@@ -220,20 +220,18 @@ function RichMessage({
 
       {answer && (
         <div className="ac-actions">
-          <button type="button" onClick={copyMsg} aria-label="Copiar respuesta">
+          <button type="button" onClick={copyMsg} aria-label="Copiar respuesta" title={copied ? 'Copiado' : 'Copiar'}>
             {copied ? <Check size={14} /> : <Copy size={14} />}
-            <span>{copied ? 'Copiado' : 'Copiar'}</span>
           </button>
-          <button type="button" onClick={() => onSpeak(answer)} aria-label="Escuchar respuesta">
+          <button type="button" onClick={() => onSpeak(answer)} aria-label="Escuchar respuesta" title="Escuchar">
             <Volume2 size={14} />
-            <span>Escuchar</span>
           </button>
           {isLastAssistant && (
-            <button type="button" onClick={onRegenerate} aria-label="Regenerar respuesta">
+            <button type="button" onClick={onRegenerate} aria-label="Regenerar respuesta" title="Regenerar">
               <RefreshCw size={14} />
-              <span>Regenerar</span>
             </button>
           )}
+          {time && <span className="ac-action-time">{time}</span>}
         </div>
       )}
     </article>
@@ -561,7 +559,7 @@ export function AxisChatView(p: Props) {
         </div>
       )}
 
-      {/* Integrated Chat Composer */}
+      {/* Antigravity-style 2-row Chat Composer */}
       <form className="ac-composer" onSubmit={handleSubmit}>
         <input
           ref={fileInputRef}
@@ -570,12 +568,6 @@ export function AxisChatView(p: Props) {
           hidden
           onChange={handleFilePick}
         />
-        <button type="button" className="ac-c-ico" onClick={() => fileInputRef.current?.click()} aria-label="Adjuntar imagen o archivo">
-          <Paperclip size={19} />
-        </button>
-        <button type="button" className="ac-c-ico" onClick={p.onCamera} aria-label="Abrir cámara Visión IA">
-          <Camera size={19} />
-        </button>
         <textarea
           rows={1}
           value={draft}
@@ -589,19 +581,34 @@ export function AxisChatView(p: Props) {
           placeholder={p.liveActive ? 'AXIS Live activo · escribe o habla…' : 'Escribe a AXIS…'}
           aria-label="Mensaje para AXIS"
         />
-        {busy ? (
-          <button type="button" className="ac-send ac-stop" onClick={p.onStop} aria-label="Detener respuesta">
-            <Square size={16} fill="currentColor" />
+        <div className="ac-composer-bar">
+          <button type="button" className="ac-c-ico" onClick={() => fileInputRef.current?.click()} aria-label="Adjuntar imagen o archivo">
+            <Plus size={18} />
           </button>
-        ) : draft.trim() || attachment ? (
-          <button type="submit" className="ac-send" aria-label="Enviar mensaje">
-            <ArrowUp size={21} />
+          <button type="button" className="ac-c-ico" onClick={p.onCamera} aria-label="Abrir cámara Visión IA">
+            <Camera size={17} />
           </button>
-        ) : (
-          <button type="button" className="ac-send" onClick={p.onMic} aria-label="Hablar con AXIS">
-            <Mic size={20} />
+          <button type="button" className="ac-inline-model" onClick={() => setModelPicker((v) => !v)} aria-expanded={modelPicker}>
+            <Sparkles size={12} aria-hidden />
+            <span>{activeModel.label}</span>
+            <ChevronDown size={12} aria-hidden />
           </button>
-        )}
+          <div className="ac-bar-right">
+            {busy ? (
+              <button type="button" className="ac-send ac-stop" onClick={p.onStop} aria-label="Detener respuesta">
+                <Square size={14} fill="currentColor" />
+              </button>
+            ) : draft.trim() || attachment ? (
+              <button type="submit" className="ac-send" aria-label="Enviar mensaje">
+                <ArrowUp size={18} />
+              </button>
+            ) : (
+              <button type="button" className="ac-send ac-mic" onClick={p.onMic} aria-label="Hablar con AXIS">
+                <Mic size={17} />
+              </button>
+            )}
+          </div>
+        </div>
       </form>
 
       {/* Slide-out Conversations & 3-Tier Memory Drawer */}
@@ -885,39 +892,39 @@ export function AxisChatView(p: Props) {
 }
 
 const CSS = `
-.ac{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:#070304;color:#fff4f1;
-  font-family:"Geist Variable",Roboto,system-ui,sans-serif;padding-top:max(env(safe-area-inset-top),32px);padding-bottom:max(env(safe-area-inset-bottom),12px)}
-.ac-top{display:flex;align-items:center;gap:8px;padding:6px 10px 8px;border-bottom:1px solid rgba(255,255,255,.09);background:rgba(16,6,7,.92)}
+.ac{position:fixed;inset:0;z-index:8;display:flex;flex-direction:column;background:#0d0f12;color:#eceff4;
+  font-family:"Geist Variable",Roboto,system-ui,sans-serif;padding-top:max(env(safe-area-inset-top),32px);padding-bottom:max(env(safe-area-inset-bottom),10px)}
+.ac-top{display:flex;align-items:center;gap:8px;padding:6px 10px 8px;border-bottom:1px solid rgba(255,255,255,.07);background:#0f1216}
 .ac-top-actions{display:flex;align-items:center;gap:2px;margin-left:auto}
-.ac-ico{display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:none;color:#fff4f1}
-.ac-ico:active{background:rgba(255,255,255,.1)}
+.ac-ico{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:none;color:#cfd6e0}
+.ac-ico:active{background:rgba(255,255,255,.08)}
 .ac-drive-ok{color:#4be08a}
-.ac-orb-btn{background:rgba(255,255,255,.08)}
-.ac-model-btn{display:inline-flex;align-items:center;gap:6px;height:36px;max-width:52vw;padding:0 12px;border:1px solid rgba(255,255,255,.14);border-radius:99px;background:rgba(255,255,255,.06);color:#fff4f1;font:500 13px "Geist Variable",sans-serif}
+.ac-orb-btn{background:rgba(255,255,255,.07)}
+.ac-model-btn{display:inline-flex;align-items:center;gap:6px;height:34px;max-width:52vw;padding:0 11px;border:1px solid rgba(255,255,255,.1);border-radius:10px;background:rgba(255,255,255,.04);color:#eceff4;font:500 13px "Geist Variable",sans-serif}
 .ac-model-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-model-scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding-top:max(env(safe-area-inset-top),82px)}
-.ac-model-menu{width:min(340px,90vw);display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:20px;background:#19090a;border:1px solid rgba(255,255,255,.14);box-shadow:0 20px 50px rgba(0,0,0,.7)}
-.ac-model-head{padding:4px 8px 8px;border-bottom:1px solid rgba(255,255,255,.08)}
-.ac-model-head b{display:block;font-size:14px}.ac-model-head small{font-size:12px;color:#cdaea9}
-.ac-model-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:0;border-radius:12px;background:none;color:#fff4f1;text-align:left}
-.ac-model-menu button.on{background:color-mix(in srgb,var(--acc,#ff2a1f) 24%,rgba(255,255,255,.06))}
-.ac-model-menu button b{display:block;font-size:14px;font-weight:500}.ac-model-menu button small{display:block;font-size:12px;color:#cdaea9}
-.ac-toast{margin:8px 14px 0;padding:8px 14px;border-radius:12px;background:rgba(75,224,138,.16);border:1px solid rgba(75,224,138,.35);font-size:13px;color:#d6ffe7;text-align:center}
-.ac-stream{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:16px;padding:16px 14px 20px}
+.ac-model-scrim{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;padding-bottom:max(env(safe-area-inset-bottom),86px)}
+.ac-model-menu{width:min(360px,92vw);display:flex;flex-direction:column;gap:3px;padding:8px;border-radius:18px;background:#161a21;border:1px solid rgba(255,255,255,.12);box-shadow:0 20px 50px rgba(0,0,0,.7)}
+.ac-model-head{padding:6px 10px 8px;border-bottom:1px solid rgba(255,255,255,.07)}
+.ac-model-head b{display:block;font-size:13px}.ac-model-head small{font-size:11px;color:#8e99a8}
+.ac-model-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:0;border-radius:11px;background:none;color:#eceff4;text-align:left}
+.ac-model-menu button.on{background:rgba(125,226,240,.14);color:#fff}
+.ac-model-menu button b{display:block;font-size:13px;font-weight:500}.ac-model-menu button small{display:block;font-size:11px;color:#8e99a8}
+.ac-toast{margin:8px 14px 0;padding:8px 14px;border-radius:12px;background:rgba(75,224,138,.12);border:1px solid rgba(75,224,138,.3);font-size:12px;color:#d6ffe7;text-align:center}
+.ac-stream{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:18px;padding:16px 16px 20px}
 .ac-empty{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:12px 6px}
-.ac-emblem{font:300 26px/1 "Geist Variable",sans-serif;letter-spacing:.34em;color:var(--acc,#ff2a1f)}
-.ac-empty h2{margin:0;font:500 20px/1.2 "Geist Variable",sans-serif}
-.ac-empty p{margin:0;max-width:34ch;font-size:13px;color:#cdaea9;line-height:1.5}
-.ac-empty code{padding:1px 5px;border-radius:6px;background:rgba(255,255,255,.08);font-size:12px}
+.ac-emblem{font:300 26px/1 "Geist Variable",sans-serif;letter-spacing:.34em;color:#7de2f0}
+.ac-empty h2{margin:0;font:500 20px/1.2 "Geist Variable",sans-serif;color:#eceff4}
+.ac-empty p{margin:0;max-width:34ch;font-size:13px;color:#8e99a8;line-height:1.5}
+.ac-empty code{padding:1px 5px;border-radius:6px;background:rgba(255,255,255,.07);font-size:12px}
 .ac-starters{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.ac-starters button{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid rgba(255,255,255,.11);border-radius:16px;background:rgba(255,255,255,.04);color:#fff4f1;text-align:left}
-.ac-starters button b{font-size:13px;font-weight:600}.ac-starters button small{font-size:12px;color:#cdaea9;line-height:1.35}
+.ac-starters button{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid rgba(255,255,255,.09);border-radius:14px;background:#14171d;color:#eceff4;text-align:left}
+.ac-starters button b{font-size:13px;font-weight:600}.ac-starters button small{font-size:12px;color:#8e99a8;line-height:1.35}
 .ac-row{display:flex;flex-direction:column;gap:6px}
 .ac-row-user{align-items:flex-end}
-.ac-bubble-user{max-width:86%;padding:11px 15px;border-radius:20px 20px 6px 20px;background:color-mix(in srgb,var(--acc,#ff2a1f) 34%,#1f090a);border:1px solid rgba(255,255,255,.1)}
-.ac-bubble-user p{margin:0;font-size:15px;line-height:1.48;white-space:pre-wrap;overflow-wrap:anywhere}
-.ac-att-pill{display:inline-flex;align-items:center;gap:5px;margin-bottom:6px;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.32);font-size:11px;color:#ffd8d0}
-.ac-sys{align-self:center;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.06);font-size:12px;color:#cdaea9;text-align:center}
+.ac-bubble-user{max-width:86%;padding:10px 14px;border-radius:18px 18px 5px 18px;background:#1c2129;border:1px solid rgba(255,255,255,.08)}
+.ac-bubble-user p{margin:0;font-size:15px;line-height:1.48;white-space:pre-wrap;overflow-wrap:anywhere;color:#f3f6fa}
+.ac-att-pill{display:inline-flex;align-items:center;gap:5px;margin-bottom:6px;padding:3px 8px;border-radius:99px;background:rgba(0,0,0,.32);font-size:11px;color:#cfd6e0}
+.ac-sys{align-self:center;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.05);font-size:12px;color:#8e99a8;text-align:center}
 .ac-row-ai{align-items:stretch;padding:2px 2px 4px}
 .ac-ai-head{display:flex;align-items:center;gap:7px;font-size:12px;color:#cdaea9}
 .ac-ai-badge{padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--acc,#ff2a1f) 24%,transparent);color:#fff;font-weight:600;font-size:11px;letter-spacing:.08em}
@@ -946,27 +953,34 @@ const CSS = `
 .ac-code pre{margin:0;padding:10px 12px;overflow-x:auto;font-size:13px;line-height:1.45}
 .ac-code pre code{padding:0;background:none}
 .ac-typing{color:#cdaea9;font-style:italic}
-.ac-actions{display:flex;align-items:center;gap:6px;margin-top:4px}
-.ac-actions button{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid rgba(255,255,255,.1);border-radius:99px;background:rgba(255,255,255,.04);color:#cdaea9;font-size:12px}
-.ac-actions button:active{background:rgba(255,255,255,.12);color:#fff}
-.ac-att-bar{display:flex;align-items:center;gap:10px;margin:0 12px 6px;padding:7px 10px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.ac-actions{display:flex;align-items:center;gap:2px;margin-top:2px}
+.ac-actions button{display:grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:8px;background:none;color:#8e99a8}
+.ac-actions button:active{background:rgba(255,255,255,.08);color:#eceff4}
+.ac-action-time{margin-left:6px;font-size:11px;color:#6c7684}
+.ac-att-bar{display:flex;align-items:center;gap:10px;margin:0 12px 6px;padding:7px 10px;border-radius:14px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1)}
 .ac-att-thumb{width:38px;height:38px;border-radius:8px;object-fit:cover}
 .ac-att-doc{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:rgba(255,255,255,.1)}
 .ac-att-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .ac-att-rm{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff}
-.ac-composer{display:flex;align-items:flex-end;gap:6px;margin:0 10px;padding:6px 7px;border-radius:26px;background:#160809;border:1px solid rgba(255,255,255,.14)}
-.ac-c-ico{flex:none;display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:50%;background:none;color:#cdaea9}
-.ac-composer textarea{flex:1;min-width:0;max-height:120px;padding:10px 4px;border:0;background:none;color:#fff4f1;font:400 15px/1.35 "Geist Variable",sans-serif;resize:none;outline:none}
-.ac-composer textarea::placeholder{color:#a88782}
-.ac-send{flex:none;display:grid;place-items:center;width:42px;height:42px;border:0;border-radius:50%;background:linear-gradient(145deg,var(--acc,#ff2a1f),#b91616);color:#fff}
-.ac-stop{border-radius:14px}
+.ac-composer{display:flex;flex-direction:column;gap:4px;margin:0 10px;padding:10px 10px 8px;border-radius:20px;background:#14171d;border:1px solid rgba(255,255,255,.1);box-shadow:0 6px 24px rgba(0,0,0,.35)}
+.ac-composer textarea{width:100%;max-height:120px;padding:2px 4px 6px;border:0;background:none;color:#f3f6fa;font:400 15px/1.38 "Geist Variable",sans-serif;resize:none;outline:none}
+.ac-composer textarea::placeholder{color:#788392}
+.ac-composer-bar{display:flex;align-items:center;gap:4px}
+.ac-c-ico{flex:none;display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:9px;background:none;color:#9aa5b4}
+.ac-c-ico:active{background:rgba(255,255,255,.08);color:#fff}
+.ac-inline-model{display:inline-flex;align-items:center;gap:5px;height:28px;max-width:48vw;padding:0 9px;border:1px solid rgba(255,255,255,.08);border-radius:8px;background:rgba(255,255,255,.04);color:#c8d1dc;font:500 12px "Geist Variable",sans-serif}
+.ac-inline-model span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-bar-right{margin-left:auto;display:flex;align-items:center;gap:4px}
+.ac-send{flex:none;display:grid;place-items:center;width:34px;height:34px;border:0;border-radius:50%;background:#eceff4;color:#0d0f12}
+.ac-send.ac-mic{background:rgba(255,255,255,.1);color:#eceff4}
+.ac-stop{border-radius:10px;background:#eceff4;color:#0d0f12}
 .ac-drawer-scrim{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.62);display:flex}
-.ac-drawer{width:min(330px,86vw);height:100%;display:flex;flex-direction:column;background:#110506;border-right:1px solid rgba(255,255,255,.12);padding:max(env(safe-area-inset-top),34px) 12px max(env(safe-area-inset-bottom),16px)}
+.ac-drawer{width:min(330px,86vw);height:100%;display:flex;flex-direction:column;background:#0f1216;border-right:1px solid rgba(255,255,255,.08);padding:max(env(safe-area-inset-top),34px) 12px max(env(safe-area-inset-bottom),16px)}
 .ac-drawer-top{display:flex;align-items:center;justify-content:space-between;padding:4px 4px 10px}
-.ac-drawer-top b{display:block;font-size:16px;letter-spacing:.22em}.ac-drawer-top small{font-size:11px;color:#cdaea9}
-.ac-dtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:rgba(255,255,255,.06);margin-bottom:10px}
-.ac-dtabs button{height:34px;border:0;border-radius:10px;background:none;color:#cdaea9;font:500 12px "Geist Variable",sans-serif}
-.ac-dtabs button[aria-selected=true]{background:#fff4f1;color:#1a0505}
+.ac-drawer-top b{display:block;font-size:15px;letter-spacing:.2em}.ac-drawer-top small{font-size:11px;color:#8e99a8}
+.ac-dtabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:3px;border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:10px}
+.ac-dtabs button{height:32px;border:0;border-radius:9px;background:none;color:#8e99a8;font:500 12px "Geist Variable",sans-serif}
+.ac-dtabs button[aria-selected=true]{background:#eceff4;color:#0d0f12}
 .ac-drawer-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 .ac-new-chat{display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:0;border-radius:14px;background:#fff4f1;color:#1a0505;font:600 14px "Geist Variable",sans-serif}
 .ac-search{display:flex;align-items:center;gap:8px;padding:0 12px;height:40px;border-radius:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#cdaea9}
