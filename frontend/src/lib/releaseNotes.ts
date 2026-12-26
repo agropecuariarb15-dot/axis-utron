@@ -6,6 +6,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '3.1.0',
+    items: [
+      ['Motor de búsqueda estilo Vane', 'Soporte para SearxNG JSON opcional, 3 modos de búsqueda (Rápido, Balanceado y Profundo), búsqueda por dominio, citas numeradas [1] [2] y reglas estrictas anti-alucinación.'],
+      ['Exportar respuestas como documento', 'Botón directo en cada respuesta del chat para descargar/guardar el contenido como archivo .md en el teléfono.'],
+      ['Utilidades rápidas Vane', 'Nuevo módulo vaneFeatures.ts con sugerencias de seguimiento y calculadora instantánea local (sin feed Descubrir/Noticias).'],
+    ],
+  },
+  {
     version: '3.0.0',
     items: [
       ['AXIS v3.0.0 · Sala de Control y Watchdog', 'Consola de eventos y errores tipo código dentro de Ajustes con botón Copiar por línea y Copiar todo para diagnóstico inmediato.'],

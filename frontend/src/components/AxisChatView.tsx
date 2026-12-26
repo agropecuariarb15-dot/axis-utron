@@ -66,6 +66,8 @@ import {
   type PendingApproval,
 } from '../lib/axisTools';
 import { CalendarClock, Pause, Play, ShieldAlert } from 'lucide-react';
+import { getSearchMode, setSearchMode, type SearchMode } from '../lib/fastSearch';
+import { exportChatAsDocument, generateFollowUpSuggestions } from '../lib/vaneFeatures';
 
 export type ChatAttachment = {
   kind: 'image' | 'text';
@@ -226,6 +228,14 @@ function RichMessage({
           </button>
           <button type="button" onClick={() => onSpeak(answer)} aria-label="Escuchar respuesta" title="Escuchar">
             <Volume2 size={14} />
+          </button>
+          <button
+            type="button"
+            onClick={() => exportChatAsDocument(`axis_${msg.id || Date.now()}.md`, answer)}
+            aria-label="Exportar como documento"
+            title="Guardar .md"
+          >
+            <FolderDown size={14} />
           </button>
           {isLastAssistant && (
             <button type="button" onClick={onRegenerate} aria-label="Regenerar respuesta" title="Regenerar">
