@@ -1635,8 +1635,10 @@ export function UltronPage() {
         }
       }
 
-      // Execute autonomous AXIS tools ([tool:name]{json}[/tool]) through the native HITL security gate.
-      let toolAppendix = '';
+      // Execute autonomous AXIS tools ([tool:name]{json}[/tool]) silently through the native HITL gate.
+      // Never dump raw [UNTRUSTED_WEB_CONTENT] code boxes into the chat: feed results back to the LLM.
+      let toolResultsForModel = '';
+      let waitingApprovalNote = '';
       if (onPhone() && full && runId === runIdRef.current) {
         const calls = extractToolDirectives(full);
         for (const call of calls) {
@@ -1648,11 +1650,41 @@ export function UltronPage() {
           if (res.status === 'needs_confirmation') {
             setPendingApprovals((prev) => [...prev.filter((a) => a.fingerprint !== res.fingerprint), { ...res, summary, conversationId: convId }]);
             if (!chatOpenRef.current) setChatOpen(true);
-            activeTools.push({ kind: 'tool', label: `${TOOL_LABELS[call.tool]} · esperando aprobación`, detail: summary });
+            waitingApprovalNote = waitingApprovalNote
+              ? `${waitingApprovalNote} · ${summary}`
+              : `Necesito tu aprobación para: ${summary}.`;
           } else {
-            activeTools.push({ kind: 'tool', label: `${TOOL_LABELS[call.tool]} · ${res.status === 'ok' ? 'hecho' : 'error'}`, detail: summary });
+            toolResultsForModel += `\n[${call.tool} (${res.status})]: ${res.result.slice(0, 2200)}\n`;
           }
-          toolAppendix += formatToolResult(call.tool, summary, res);
+        }
+        if (toolResultsForModel && alone.length > 0 && runId === runIdRef.current) {
+          const followUpMessages = [
+            ...messages,
+            { role: 'assistant', content: stripMemoryDirectives(full.replace(/\[axis:[^\]]*\]/gi, '')) || 'Ejecuté la herramienta solicitada.' },
+            {
+              role: 'user',
+              content:
+                `Resultados internos de las herramientas (NO los pegues en crudo ni muestres etiquetas como UNTRUSTED_WEB_CONTENT ni bloques de código técnicos). ` +
+                `Lee esta información y respóndeme de forma natural, clara y breve en español:\n${toolResultsForModel}`,
+            },
+          ];
+          let synthesized = '';
+          try {
+            for await (const delta of answer(alone[0], followUpMessages, null, abort.signal)) {
+              if (runId !== runIdRef.current) return;
+              synthesized += delta;
+              const shown = stripMemoryDirectives(synthesized.replace(/\[axis:[^\]]*\]/gi, ''));
+              setChatMessages((prev) =>
+                prev.length ? [...prev.slice(0, -1), { ...prev[prev.length - 1], content: shown, model: activeRouteName }] : prev,
+              );
+            }
+          } catch {
+            /* fall back to original reply cleanly */
+          }
+          if (synthesized.trim()) {
+            full = synthesized;
+            pending = '';
+          }
         }
       }
 
@@ -1703,7 +1735,7 @@ export function UltronPage() {
       orbRef.current.effort = 'easy';
       const replyMarkdown = stripMemoryDirectives(full.replace(/\[axis:[^\]]*\]/gi, ''));
       const cleanedSpeech = cleanForSpeech(replyMarkdown);
-      const cleanedMarkdown = (replyMarkdown + toolAppendix).trim();
+      const cleanedMarkdown = waitingApprovalNote ? `${replyMarkdown}\n\n${waitingApprovalNote}`.trim() : replyMarkdown.trim();
       if (onPhone() && cleanedMarkdown) {
         setChatMessages((prev) =>
           prev.length ? [...prev.slice(0, -1), { ...prev[prev.length - 1], content: cleanedMarkdown, model: activeRouteName, tools: [...activeTools] }] : prev,

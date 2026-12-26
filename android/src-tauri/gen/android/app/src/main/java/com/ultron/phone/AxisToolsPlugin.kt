@@ -321,6 +321,14 @@ class AxisToolsPlugin(private val activity: Activity) : Plugin(activity) {
                     "Indica la hora en formato HH:mm para crear la alarma." to false
                 }
             }
+            "calendar" -> {
+                val intent = Intent(Intent.ACTION_INSERT, android.provider.CalendarContract.Events.CONTENT_URI)
+                    .putExtra(android.provider.CalendarContract.Events.TITLE, target.ifBlank { "Evento AXIS" })
+                    .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, value)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                activity.startActivity(intent)
+                "Calendario abierto para crear el evento '${target.ifBlank { "Evento AXIS" }}'." to true
+            }
             "communication" -> {
                 when {
                     action.contains("call") && target.isNotBlank() -> {

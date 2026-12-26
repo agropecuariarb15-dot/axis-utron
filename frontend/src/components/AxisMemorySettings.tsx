@@ -94,17 +94,19 @@ export function AxisMemorySettings() {
         <div className="am-head">
           <Cloud size={18} />
           <div>
-            <b>Google Drive REST v3 (/Axis_AI_Memory/)</b>
+            <b>Google Workspace (1 sola autorización)</b>
             <small>
-              {status?.connected ? `Conectado · Último sync: ${lastSync} (${status.lastUploaded} archivos)` : 'Opcional · Scope mínimo drive.file'}
+              {status?.connected
+                ? `Conectado a Drive, Gmail, Calendar, Docs, Sheets y Slides · Sync: ${lastSync}`
+                : 'Una sola conexión para todo tu ecosistema Google.'}
             </small>
           </div>
         </div>
 
         <label className="am-switch">
           <span>
-            <b>Auto-Sync en segundo plano (WorkManager)</b>
-            <small>Sube MEMORY.md y los historiales .md 60 s después de conversar cuando haya red.</small>
+            <b>Auto-Sync en segundo plano</b>
+            <small>Respalda MEMORY.md y tus historiales cuando haya conexión.</small>
           </span>
           <input
             type="checkbox"
@@ -119,43 +121,29 @@ export function AxisMemorySettings() {
         </label>
 
         <label>
-          Google OAuth2 Access Token (scope drive.file)
+          Token único de Google Workspace
           <input
             type="password"
             value={accessToken}
             onChange={(e) => setAccessToken(e.target.value)}
-            placeholder={status?.connected ? 'Guardado (pega uno nuevo para reemplazar)' : 'ya29....'}
-            spellCheck={false}
-          />
-        </label>
-
-        <label>
-          OAuth2 Client ID (opcional para auto-renovación)
-          <input
-            value={clientId}
-            onChange={(e) => setClientId(e.target.value)}
-            placeholder={status?.hasClientId ? 'Guardado' : 'xxxx.apps.googleusercontent.com'}
-            spellCheck={false}
-          />
-        </label>
-
-        <label>
-          OAuth2 Refresh Token (opcional para auto-renovación)
-          <input
-            type="password"
-            value={refreshToken}
-            onChange={(e) => setRefreshToken(e.target.value)}
-            placeholder={status?.hasRefreshToken ? 'Guardado' : '1//0...'}
+            placeholder={status?.connected ? 'Conectado (pega uno nuevo para actualizar)' : 'Pega tu token OAuth2 de Google'}
             spellCheck={false}
           />
         </label>
 
         <button
           type="button"
-          className="jv-reset"
+          className="jv-reset jv-go"
           disabled={busy || (!accessToken.trim() && !clientId.trim() && !refreshToken.trim())}
           onClick={() =>
             void run(async () => {
+              if (accessToken.trim()) {
+                try {
+                  localStorage.setItem('axis.google.unified.token', accessToken.trim());
+                } catch {
+                  /* ignore */
+                }
+              }
               const next = await configureDrive({
                 ...(clientId.trim() ? { clientId: clientId.trim() } : {}),
                 ...(accessToken.trim() ? { accessToken: accessToken.trim() } : {}),
@@ -164,12 +152,37 @@ export function AxisMemorySettings() {
               setStatus(next);
               setAccessToken('');
               setRefreshToken('');
-              setNote('Credenciales de Google Drive guardadas localmente en tu Android.');
+              setNote('Google Workspace autorizado para AXIS (Drive, Gmail, Calendar y Docs).');
             })
           }
         >
-          Guardar configuración de Google Drive
+          Autorizar Google Workspace
         </button>
+
+        <details style={{ marginTop: 4 }}>
+          <summary style={{ fontSize: 12, color: '#cdaea9', cursor: 'pointer' }}>Opciones avanzadas (auto-renovación)</summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
+            <label>
+              OAuth2 Client ID (opcional)
+              <input
+                value={clientId}
+                onChange={(e) => setClientId(e.target.value)}
+                placeholder={status?.hasClientId ? 'Guardado' : 'xxxx.apps.googleusercontent.com'}
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              OAuth2 Refresh Token (opcional)
+              <input
+                type="password"
+                value={refreshToken}
+                onChange={(e) => setRefreshToken(e.target.value)}
+                placeholder={status?.hasRefreshToken ? 'Guardado' : '1//0...'}
+                spellCheck={false}
+              />
+            </label>
+          </div>
+        </details>
 
         <div className="am-row-btns">
           <button

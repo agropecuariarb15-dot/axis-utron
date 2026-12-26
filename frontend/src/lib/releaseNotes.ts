@@ -6,6 +6,15 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.3.0',
+    items: [
+      ['Bucle agéntico silencioso (Fase 1)', 'Las herramientas se ejecutan en silencio y sus resultados vuelven al modelo en una 2ª pasada interna: cero cuadros crudos ni etiquetas técnicas dentro del chat.'],
+      ['Calendario nativo en Android', 'AXIS ahora puede abrir el calendario nativo (Intent.ACTION_INSERT) con el evento prellenado.'],
+      ['Google Workspace con 1 sola autorización (Fase 2)', 'Pestaña simplificada con un solo token para Drive, Gmail, Calendar, Docs, Sheets y Slides; opciones avanzadas ocultas en un desplegable.'],
+      ['Conector opcional Obscura remoto (Fase 3)', 'Soporte ligero para delegar scraping con JS pesado a un servidor Obscura remoto sin añadir peso al APK.'],
+    ],
+  },
+  {
     version: '2.2.0',
     items: [
       ['Extractor web HTML a Markdown limpio (estilo Obscura)', 'Actualizado AxisWebResearcher para eliminar menús, encabezados, pies de página, formularios, scripts y anuncios, conservando títulos (#), listas (-) y citas (>) en Markdown limpio con menos tokens y cero peso extra en el APK.'],
