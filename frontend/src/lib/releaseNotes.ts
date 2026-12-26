@@ -6,6 +6,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.4.0',
+    items: [
+      ['Chat Pro estilo Antigravity', 'Paleta obsidiana/grafito limpia, iconos de acción compactos con hora inline, compositor de 2 filas con selector de modelo integrado y cajón lateral de 3 pestañas.'],
+      ['AXIS Live sin bloqueos', 'Watchdog de 8 segundos con respaldo automático y reporte exacto de errores HTTP/WebSocket.'],
+      ['Fases 1 a 3 incluidas', 'Bucle agéntico silencioso de 2 pasadas, Calendario nativo en Android, Google Workspace con 1 sola autorización y conector opcional Obscura remoto.'],
+    ],
+  },
+  {
     version: '2.3.1',
     items: [
       ['AXIS Live sin bloqueos', 'Añadido watchdog de 8 segundos con respaldo automático y reporte exacto de errores HTTP/WebSocket para que nunca se quede pegado en "Conectando AXIS Live...".'],
