@@ -114,14 +114,33 @@ object AxisWebResearcher {
         }
     }
 
-    /** Strips scripts, styles, nav/footer clutter, tags, and HTML entities cleanly. */
+    /**
+     * Obscura-inspired structural HTML -> clean Markdown extractor.
+     * Drops boilerplate containers (script, style, nav, header, footer, aside, form, svg, noscript),
+     * preserves headings (`#`), list items (`- `), paragraphs, and decodes entities cleanly.
+     */
     fun htmlToCleanText(html: String): String {
         val stripped = html
-            .replace(Regex("""<(script|style|noscript|svg|head)[^>]*>[\s\S]*?</\1>""", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("""<(br|p|div|li|tr|h[1-6])[^>]*>""", RegexOption.IGNORE_CASE), "\n")
+            // Drop non-content and boilerplate layout blocks
+            .replace(Regex("""<(script|style|noscript|svg|head|nav|footer|header|aside|form|button|iframe)[^>]*>[\s\S]*?</\1>""", RegexOption.IGNORE_CASE), "\n")
+            // Strip HTML comments
+            .replace(Regex("""<!--[\s\S]*?-->"""), "")
+            // Convert headings to Markdown
+            .replace(Regex("""<h1[^>]*>([\s\S]*?)</h1>""", RegexOption.IGNORE_CASE)) { "\n\n# ${it.groupValues[1].trim()}\n\n" }
+            .replace(Regex("""<h2[^>]*>([\s\S]*?)</h2>""", RegexOption.IGNORE_CASE)) { "\n\n## ${it.groupValues[1].trim()}\n\n" }
+            .replace(Regex("""<h3[^>]*>([\s\S]*?)</h3>""", RegexOption.IGNORE_CASE)) { "\n\n### ${it.groupValues[1].trim()}\n\n" }
+            .replace(Regex("""<h[4-6][^>]*>([\s\S]*?)</h[4-6]>""", RegexOption.IGNORE_CASE)) { "\n\n#### ${it.groupValues[1].trim()}\n\n" }
+            // Preserve list items and blockquotes
+            .replace(Regex("""<li[^>]*>""", RegexOption.IGNORE_CASE), "\n- ")
+            .replace(Regex("""<blockquote[^>]*>""", RegexOption.IGNORE_CASE), "\n> ")
+            .replace(Regex("""<(br|p|div|tr|section|article)[^>]*>""", RegexOption.IGNORE_CASE), "\n")
+            // Strip remaining tags
             .replace(Regex("""<[^>]+>"""), " ")
         return decodeEntities(stripped)
-            .replace(Regex("""[ \t]+"""), " ")
+            .lines()
+            .map { it.replace(Regex("""[ \t]+"""), " ").trim() }
+            .filter { it.isNotBlank() && it != "-" && it != ">" }
+            .joinToString("\n")
             .replace(Regex("""\n{3,}"""), "\n\n")
             .trim()
     }

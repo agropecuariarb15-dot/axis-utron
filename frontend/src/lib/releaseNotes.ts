@@ -6,6 +6,12 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.2.0',
+    items: [
+      ['Extractor web HTML a Markdown limpio (estilo Obscura)', 'Actualizado AxisWebResearcher para eliminar menús, encabezados, pies de página, formularios, scripts y anuncios, conservando títulos (#), listas (-) y citas (>) en Markdown limpio con menos tokens y cero peso extra en el APK.'],
+    ],
+  },
+  {
     version: '2.1.0',
     items: [
       ['Búsqueda web en milisegundos (en paralelo)', 'Nuevo enrutador directo fastSearch.ts que detecta "busca...", "investiga...", "noticias de..." y lanza en paralelo Wikipedia REST, Wikipedia Search y DuckDuckGo JSON (el primero en responder gana en ~150-400 ms).'],
