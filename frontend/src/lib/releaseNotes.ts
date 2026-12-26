@@ -6,6 +6,12 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.0.3',
+    items: [
+      ['Prefijo cacheable (Cache Cleaner)', 'Reordenado el prompt maestro para mantener reglas, herramientas y MEMORY.md como bloque fijo al inicio, dejando telemetría, FTS y hechos variables al final para acelerar respuestas y ahorrar tokens.'],
+    ],
+  },
+  {
     version: '2.0.2',
     items: [
       ['AXIS Live actualizado (Gemini Live)', 'Modelos actualizados a gemini-2.5-flash-native-audio-preview-09-2025 con respaldo automático a gemini-2.0-flash-exp.'],

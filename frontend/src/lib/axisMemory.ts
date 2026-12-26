@@ -157,12 +157,12 @@ export function buildMemorySystemPrompt(memoryMd: string, extraHits: AxisSearchH
     : '';
   return (
     '\n\n[MEMORIA PERSISTENTE DE AXIS — CERO OLVIDOS]\n' +
-    (trimmedMd || '_Sin hechos guardados todavía._') +
-    hitsText +
-    '\nReglas de memoria: Cuando el usuario mencione un dato importante y duradero sobre sí mismo, sus proyectos, reglas, gustos o dispositivos, ' +
+    'Reglas de memoria: Cuando el usuario mencione un dato importante y duradero sobre sí mismo, sus proyectos, reglas, gustos o dispositivos, ' +
     'guarda el hecho silenciosamente al final de tu respuesta usando exactamente `[memory:save:Categoria|Hecho conciso]` (nunca guardes contraseñas, PINs ni tarjetas). ' +
     'Si un hecho con [#ID] cambió, actualízalo con `[memory:update:ID|Nuevo hecho]`. ' +
-    'Las etiquetas `[memory:...]` son ocultas para el usuario: NUNCA las expliques, menciones ni escribas ejemplos de ellas en tu respuesta.'
+    'Las etiquetas `[memory:...]` son ocultas para el usuario: NUNCA las expliques, menciones ni escribas ejemplos de ellas en tu respuesta.\n' +
+    (trimmedMd || '_Sin hechos guardados todavía._') +
+    hitsText
   );
 }
 

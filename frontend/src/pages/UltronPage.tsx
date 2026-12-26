@@ -1408,8 +1408,11 @@ export function UltronPage() {
         onPhone() && !isSynced()
           ? await Promise.all([getMemoryMarkdown().catch(() => null), searchAllMemory(text, 6).catch(() => [])])
           : [null, []];
+      // Cacheable prefix order: stable instructions + tools + MEMORY.md FIRST; volatile telemetry/FTS/facts LAST.
       const tier2Prompt = memMdRes ? buildMemorySystemPrompt(memMdRes.markdown, ftsHits) : memoryNote();
-      const known = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + AXIS_AUTONOMOUS_TOOLS_NOTE + sysCtx + tier2Prompt + (await facts(text, abort.signal)) : '';
+      const stablePrefix = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + AXIS_AUTONOMOUS_TOOLS_NOTE + tier2Prompt : '';
+      const volatileTail = onPhone() && !isSynced() ? sysCtx + (await facts(text, abort.signal)) : '';
+      const known = stablePrefix + volatileTail;
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
       const maxTok = chatOpenRef.current ? 1600 : s.replyStyle === 'short' ? 300 : 900;

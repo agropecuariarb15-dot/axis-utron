@@ -29,7 +29,7 @@ const settings: Props['settings'] = {
   look: 'orb',
   orb: 'neural',
 };
-const quiet: Props['updates'] = { mine: '2.0.2', update: null, step: 'none', percent: 0, error: '', open: false, close: vi.fn(), go: vi.fn(), show: vi.fn(), check: vi.fn() };
+const quiet: Props['updates'] = { mine: '2.0.3', update: null, step: 'none', percent: 0, error: '', open: false, close: vi.fn(), go: vi.fn(), show: vi.fn(), check: vi.fn() };
 const color = (label: string) => ({ label, c: '#f00' });
 const html = (page: SettingsPage, more: Partial<Props> = {}) =>
   renderToStaticMarkup(
@@ -59,7 +59,7 @@ it('lists every Android-only AXIS topic with zero PC clutter', () => {
   const menu = html('menu');
   const names = [...menu.matchAll(/<b>(.*?)<\/b>/g)].map((m) => m[1]);
   expect(names).toEqual(['Android y HyperOS 4.0', 'Memoria y Google Drive', 'IA y llaves', 'Voz e idioma', 'Conversación', 'Apariencia y tema', 'Open-Axis Pro', 'Acerca de y ayuda']);
-  for (const now of ['Agrega una llave gratis', 'AXIS Natural, Español (Latinoamérica)', 'Respuestas cortas, te llama Eduardo', 'Orbe neural, AXIS rojo', 'Versión 2.0.2']) expect(menu).toContain(now);
+  for (const now of ['Agrega una llave gratis', 'AXIS Natural, Español (Latinoamérica)', 'Respuestas cortas, te llama Eduardo', 'Orbe neural, AXIS rojo', 'Versión 2.0.3']) expect(menu).toContain(now);
   expect(menu).not.toContain('Your PC');
   expect(menu).not.toMatch(/ultron/i);
 });
