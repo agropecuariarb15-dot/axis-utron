@@ -6,6 +6,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '3.0.0',
+    items: [
+      ['AXIS v3.0.0 · Sala de Control y Watchdog', 'Consola de eventos y errores tipo código dentro de Ajustes con botón Copiar por línea y Copiar todo para diagnóstico inmediato.'],
+      ['Pantalla principal y Chat Pro pulidos', 'Puntito verde/rojo integrado antes de la A de AXIS y después del selector AXIS Auto de abajo; sin botón duplicado, sin subtítulo innecesario y con botón de Ajustes en el chat.'],
+      ['Botón Live conectado', 'El botón Live de la pantalla principal ahora activa la vista del humanoide que sí funciona.'],
+    ],
+  },
+  {
     version: '2.4.0',
     items: [
       ['Chat Pro estilo Antigravity', 'Paleta obsidiana/grafito limpia, iconos de acción compactos con hora inline, compositor de 2 filas con selector de modelo integrado y cajón lateral de 3 pestañas.'],

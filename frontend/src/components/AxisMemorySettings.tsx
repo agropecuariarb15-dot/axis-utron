@@ -9,6 +9,7 @@ import {
   type AxisDriveStatus,
 } from '../lib/axisMemory';
 import { getSecurityMode, setSecurityMode, type AxisSecurityMode } from '../lib/axisTools';
+import { AxisWatchdogPanel } from './AxisWatchdogPanel';
 
 const SEC_MODES: [AxisSecurityMode, string, string][] = [
   ['strict', 'Estricto', 'Pide aprobación para todo lo que no sea solo lectura.'],
@@ -252,6 +253,8 @@ export function AxisMemorySettings() {
           ))}
         </div>
       </div>
+
+      <AxisWatchdogPanel />
 
       <div className="am-card am-sha">
         <div className="am-head">
