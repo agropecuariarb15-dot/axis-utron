@@ -6,6 +6,13 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.1.0',
+    items: [
+      ['Búsqueda web en milisegundos (en paralelo)', 'Nuevo enrutador directo fastSearch.ts que detecta "busca...", "investiga...", "noticias de..." y lanza en paralelo Wikipedia REST, Wikipedia Search y DuckDuckGo JSON (el primero en responder gana en ~150-400 ms).'],
+      ['Respuesta inmediata en el primer turno', 'Los resultados web llegan listos al modelo antes de responder, evitando que AXIS diga "Voy a buscar..." sin mostrar resultados. Respeta el bombillo verde/rojo de Internet y conserva el prefijo cacheable.'],
+    ],
+  },
+  {
     version: '2.0.3',
     items: [
       ['Prefijo cacheable (Cache Cleaner)', 'Reordenado el prompt maestro para mantener reglas, herramientas y MEMORY.md como bloque fijo al inicio, dejando telemetría, FTS y hechos variables al final para acelerar respuestas y ahorrar tokens.'],

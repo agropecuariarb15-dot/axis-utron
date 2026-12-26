@@ -32,6 +32,7 @@ import { AxisChatView, type ChatAttachment } from '../components/AxisChatView';
 import { DragonflyIntro } from '../components/DragonflyIntro';
 import { AxisControlCenter } from '../components/AxisControlCenter';
 import { isInternetEnabled, setInternetEnabled } from '../lib/axisControlCenter';
+import { extractSearchIntent, fastWebSearch } from '../lib/fastSearch';
 import { AXIS_CAPABILITIES_NOTE, classifyAxisIntent, parseInlineAxisAction, type AxisMode } from '../lib/axisCore';
 import { axisLiveStatus, pickLiveCredentials, sendAxisLiveText, startAxisLive, stopAxisLive } from '../lib/axisLive';
 import {
@@ -1402,16 +1403,22 @@ export function UltronPage() {
         { role: 'user', content: '¿Quién eres y quién te creó?' },
         { role: 'assistant', content: `Soy AXIS, ${s.callMe || 'Eduardo'}, tu agente personal de sistema para Android creado por ${s.creator || 'Eduardo Pecchio'}.` },
       ];
-      // Live Android/HyperOS telemetry + unified AXIS capabilities + 3-tier persistent MEMORY.md + FTS4 hits + facts.
-      const sysCtx = onPhone() && !isSynced() ? systemContextNote(await getTelemetry()) : '';
-      const [memMdRes, ftsHits] =
+      // Live Android/HyperOS telemetry + unified AXIS capabilities + 3-tier persistent MEMORY.md + FTS4 hits + fast parallel web search.
+      const searchQuery = onPhone() && !isSynced() && isInternetEnabled() ? extractSearchIntent(text) : null;
+      const [sysTel, memMdRes, ftsHits, webHit] =
         onPhone() && !isSynced()
-          ? await Promise.all([getMemoryMarkdown().catch(() => null), searchAllMemory(text, 6).catch(() => [])])
-          : [null, []];
-      // Cacheable prefix order: stable instructions + tools + MEMORY.md FIRST; volatile telemetry/FTS/facts LAST.
+          ? await Promise.all([
+              getTelemetry(),
+              getMemoryMarkdown().catch(() => null),
+              searchAllMemory(text, 6).catch(() => []),
+              searchQuery ? fastWebSearch(searchQuery) : Promise.resolve(''),
+            ])
+          : [null, null, [], ''];
+      const sysCtx = sysTel ? systemContextNote(sysTel) : '';
+      // Cacheable prefix order: stable instructions + tools + MEMORY.md FIRST; volatile telemetry/FTS/web/facts LAST.
       const tier2Prompt = memMdRes ? buildMemorySystemPrompt(memMdRes.markdown, ftsHits) : memoryNote();
       const stablePrefix = onPhone() && !isSynced() ? AXIS_CAPABILITIES_NOTE + AXIS_AUTONOMOUS_TOOLS_NOTE + tier2Prompt : '';
-      const volatileTail = onPhone() && !isSynced() ? sysCtx + (await facts(text, abort.signal)) : '';
+      const volatileTail = onPhone() && !isSynced() ? sysCtx + webHit + (await facts(text, abort.signal)) : '';
       const known = stablePrefix + volatileTail;
       if (runId !== runIdRef.current) return;
       const language = replyIn(text, s.lang);
