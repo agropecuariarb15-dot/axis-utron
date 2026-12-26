@@ -218,9 +218,21 @@ class AxisLivePlugin(private val activity: Activity) : Plugin(activity) {
     private fun connectGemini(args: AxisLiveStartArgs, modelName: String) {
         val url = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.BidiGenerateContent?key=${args.apiKey.trim()}"
         val req = Request.Builder().url(url).build()
+        val connectToken = System.currentTimeMillis()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (running.get() && state.get() == "connecting" && lastTranscript.get() != "Conectado") {
+                if (!fallbackTried && modelName != "models/gemini-2.0-flash-exp") {
+                    fallbackTried = true
+                    connectGemini(args, "models/gemini-2.0-flash-exp")
+                } else {
+                    teardown("error", "Tiempo agotado al conectar con AXIS Live. Revisa tu llave de Gemini y tu conexión.")
+                }
+            }
+        }, 8_000L)
         val ws = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 if (!running.get()) { webSocket.close(1000, "stopped"); return }
+                emitState("connecting", "Autenticando voz en vivo… ($connectToken)")
                 val voiceName = args.voice.takeIf { it in setOf("Charon", "Fenrir", "Puck", "Aoede", "Kore", "Orus") } ?: "Charon"
                 val setup = JSONObject().put("setup", JSONObject().apply {
                     put("model", modelName)
@@ -249,7 +261,7 @@ class AxisLivePlugin(private val activity: Activity) : Plugin(activity) {
                     connectGemini(args, "models/gemini-2.0-flash-exp")
                     return
                 }
-                if (running.get()) teardown("error", if (reason.isNotBlank()) "AXIS Live cerrado: $reason" else "Conexión AXIS Live finalizada.")
+                if (running.get()) teardown("error", if (reason.isNotBlank()) "AXIS Live cerrado ($code): $reason" else "Conexión AXIS Live finalizada ($code).")
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -259,7 +271,8 @@ class AxisLivePlugin(private val activity: Activity) : Plugin(activity) {
                     connectGemini(args, "models/gemini-2.0-flash-exp")
                     return
                 }
-                teardown("error", "No se pudo conectar a AXIS Live (${t.message ?: "red"}). Verifica tu llave de Google Gemini.")
+                val codeInfo = response?.code?.let { "HTTP $it · " } ?: ""
+                teardown("error", "No se pudo conectar a AXIS Live (${codeInfo}${t.message ?: "red"}). Verifica tu llave de Google Gemini.")
             }
         })
         wsRef.set(ws)

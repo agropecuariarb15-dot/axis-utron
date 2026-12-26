@@ -6,6 +6,12 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '2.3.1',
+    items: [
+      ['AXIS Live sin bloqueos', 'Añadido watchdog de 8 segundos con respaldo automático y reporte exacto de errores HTTP/WebSocket para que nunca se quede pegado en "Conectando AXIS Live...".'],
+    ],
+  },
+  {
     version: '2.3.0',
     items: [
       ['Bucle agéntico silencioso (Fase 1)', 'Las herramientas se ejecutan en silencio y sus resultados vuelven al modelo en una 2ª pasada interna: cero cuadros crudos ni etiquetas técnicas dentro del chat.'],
