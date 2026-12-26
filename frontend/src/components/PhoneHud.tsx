@@ -110,28 +110,42 @@ export function PhoneHud(p: {
       <div className="ph-aura" aria-hidden />
 
       <header className="ph-top">
-        <div className="ph-id">
+        <div className="ph-id" style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => {
+              const cur = (() => { try { return localStorage.getItem('axis.internet.enabled') !== '0'; } catch { return true; } })();
+              try { localStorage.setItem('axis.internet.enabled', cur ? '0' : '1'); } catch { /* ignore */ }
+              window.dispatchEvent(new CustomEvent('axis:internet-changed', { detail: !cur }));
+            }}
+            aria-label="Alternar conexión a internet"
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              border: 0,
+              padding: 0,
+              background: (() => { try { return localStorage.getItem('axis.internet.enabled') !== '0' ? '#24d676' : '#ff4040'; } catch { return '#24d676'; } })(),
+              boxShadow: (() => { try { return localStorage.getItem('axis.internet.enabled') !== '0' ? '0 0 8px #24d676' : '0 0 8px #ff4040'; } catch { return '0 0 8px #24d676'; } })(),
+              cursor: 'pointer',
+              flex: 'none',
+            }}
+          />
           <b>AXIS</b>
-          <span className={p.liveActive || p.axisMode === 'guide' ? 'on' : ''}>
-            {p.liveActive ? 'AXIS Live · En vivo' : p.axisMode === 'guide' ? 'Open-Axis · Modo Guía' : 'Open-Axis · Android'}
-          </span>
         </div>
         <button className="ph-ico" onClick={() => p.onSheet('system')} aria-label="Sistema Android y HyperOS 4.0">
-          <Cpu size={21} />
-        </button>
-        <button className="ph-ico" onClick={p.onLook} aria-label={p.look === 'orb' ? 'Ver humanoide' : 'Ver orbe'}>
-          {p.look === 'orb' ? <PersonStanding size={21} /> : <Orbit size={21} />}
+          <Cpu size={20} />
         </button>
         <button className={`ph-ico ${p.update ? 'ph-dot' : ''}`} onClick={p.onSettings} aria-label={p.update ? 'Ajustes, actualización lista' : 'Ajustes'}>
-          <Settings2 size={21} />
+          <Settings2 size={20} />
         </button>
       </header>
 
       <div className="ph-modebar" role="group" aria-label="Modo de AXIS">
-        <button type="button" className={p.axisMode === 'auto' ? 'on' : ''} onClick={() => p.onMode('auto')}>
+        <button type="button" className={p.look === 'orb' ? 'on' : ''} onClick={() => { if (p.look !== 'orb') p.onLook(); p.onMode('auto'); }}>
           <Sparkles size={13} /> Auto
         </button>
-        <button type="button" className={p.axisMode === 'live' ? 'on live' : ''} onClick={() => p.onMode('live')}>
+        <button type="button" className={p.look === 'humanoid' ? 'on live' : ''} onClick={p.onLook}>
           <Radio size={13} /> Live
         </button>
       </div>

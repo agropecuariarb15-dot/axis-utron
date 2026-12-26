@@ -2702,28 +2702,6 @@ export function UltronPage() {
         </div>
       )}
       {showIntro && onPhone() && <DragonflyIntro onDone={() => setShowIntro(false)} />}
-      {onPhone() && !showIntro && !chatOpen && (
-        <button
-          type="button"
-          onClick={() => setInternetEnabled(!internetOnline)}
-          aria-label={internetOnline ? 'Internet conectado: tocar para desconectar' : 'Internet desconectado: tocar para conectar'}
-          title={internetOnline ? 'Online' : 'Offline'}
-          style={{
-            position: 'fixed',
-            top: 'max(env(safe-area-inset-top), 14px)',
-            right: 12,
-            zIndex: 12,
-            width: 18,
-            height: 18,
-            borderRadius: '50%',
-            padding: 0,
-            border: '2px solid rgba(255,255,255,0.28)',
-            background: internetOnline ? '#24d676' : '#ff4040',
-            boxShadow: internetOnline ? '0 0 10px #24d676' : '0 0 10px #ff4040',
-            cursor: 'pointer',
-          }}
-        />
-      )}
       {onPhone() && (
         <AxisControlCenter
           open={controlOpen}

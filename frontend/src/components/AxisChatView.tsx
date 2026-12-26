@@ -23,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Settings2,
   Sparkles,
   Square,
   Trash2,
@@ -405,16 +406,10 @@ export function AxisChatView(p: Props) {
     <div className="ac" role="dialog" aria-modal="true" aria-label="Chat Pro de AXIS">
       <style>{CSS}</style>
 
-      {/* Top Chat Header (Open WebUI style) */}
+      {/* Top Chat Header (compact, no duplicate model picker) */}
       <header className="ac-top">
-        <button type="button" className="ac-ico" onClick={() => setDrawerOpen(true)} aria-label="Historial y Memoria">
-          <Menu size={21} />
-        </button>
-
-        <button type="button" className="ac-model-btn" onClick={() => setModelPicker((v) => !v)} aria-expanded={modelPicker}>
-          <Sparkles size={14} aria-hidden />
-          <span>{activeModel.label}</span>
-          <ChevronDown size={14} aria-hidden />
+        <button type="button" className="ac-ico" onClick={() => setDrawerOpen(true)} aria-label="Chats">
+          <Menu size={20} />
         </button>
 
         <div className="ac-top-actions">
@@ -427,18 +422,18 @@ export function AxisChatView(p: Props) {
             }}
             aria-label="Nueva conversación"
           >
-            <Plus size={21} />
+            <Plus size={20} />
           </button>
           <button
             type="button"
             className={`ac-ico ${driveStatus?.connected ? 'ac-drive-ok' : ''}`}
             onClick={p.onOpenMemorySettings}
-            aria-label="Memoria Cero Olvidos y Google Drive"
+            aria-label="Ajustes de Memoria y Google Workspace"
           >
-            <Cloud size={19} />
+            <Settings2 size={18} />
           </button>
-          <button type="button" className="ac-ico ac-orb-btn" onClick={p.onClose} aria-label="Volver al Orbe de AXIS">
-            <Orbit size={20} />
+          <button type="button" className="ac-ico ac-orb-btn" onClick={p.onClose} aria-label="Volver al orbe principal">
+            <Orbit size={19} />
           </button>
         </div>
       </header>
@@ -593,6 +588,28 @@ export function AxisChatView(p: Props) {
             <span>{activeModel.label}</span>
             <ChevronDown size={12} aria-hidden />
           </button>
+          <button
+            type="button"
+            onClick={() => {
+              const cur = (() => { try { return localStorage.getItem('axis.internet.enabled') !== '0'; } catch { return true; } })();
+              try { localStorage.setItem('axis.internet.enabled', cur ? '0' : '1'); } catch { /* ignore */ }
+              window.dispatchEvent(new CustomEvent('axis:internet-changed', { detail: !cur }));
+              notify(!cur ? 'Online' : 'Offline');
+            }}
+            aria-label="Alternar conexión a internet"
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: '50%',
+              border: 0,
+              padding: 0,
+              marginLeft: 4,
+              background: (() => { try { return localStorage.getItem('axis.internet.enabled') !== '0' ? '#24d676' : '#ff4040'; } catch { return '#24d676'; } })(),
+              boxShadow: (() => { try { return localStorage.getItem('axis.internet.enabled') !== '0' ? '0 0 8px #24d676' : '0 0 8px #ff4040'; } catch { return '0 0 8px #24d676'; } })(),
+              cursor: 'pointer',
+              flex: 'none',
+            }}
+          />
           <div className="ac-bar-right">
             {busy ? (
               <button type="button" className="ac-send ac-stop" onClick={p.onStop} aria-label="Detener respuesta">
