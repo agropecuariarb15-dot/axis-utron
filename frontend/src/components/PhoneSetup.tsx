@@ -131,7 +131,7 @@ export function KeyStep({ link, onSave }: { link: PhoneLink; onSave: (l: PhoneLi
 
   return (
     <>
-      <p>Free ones take turns when one is busy. A paid one is used only while you switch it on, and it then answers first.</p>
+      <p>Los proveedores gratuitos se turnan automáticamente si uno está ocupado. Usa la llave gratuita de Google Gemini para búsqueda real en vivo.</p>
       {BRAINS.map((b) => {
         const free = FREE.includes(b as Provider);
         const pcHasAvail = !free && !!pc.paid_available?.includes(b as Paid);

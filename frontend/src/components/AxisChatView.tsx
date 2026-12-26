@@ -954,7 +954,7 @@ const CSS = `
 .ac-sys{align-self:center;padding:6px 12px;border-radius:12px;background:rgba(255,255,255,.05);font-size:12px;color:#8e99a8;text-align:center}
 .ac-row-ai{align-items:stretch;padding:2px 2px 4px}
 .ac-ai-head{display:flex;align-items:center;gap:7px;font-size:12px;color:#cdaea9}
-.ac-ai-badge{padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--acc,#ff2a1f) 24%,transparent);color:#fff;font-weight:600;font-size:11px;letter-spacing:.08em}
+.ac-ai-badge{padding:2px 7px;border-radius:99px;background:color-mix(in srgb,var(--acc,#00b4ff) 24%,transparent);color:#fff;font-weight:600;font-size:11px;letter-spacing:.08em}
 .ac-ai-model{font-size:11px;opacity:.85}
 .ac-ai-head time{margin-left:auto;font-size:11px;opacity:.7}
 .ac-tools{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0}
@@ -970,7 +970,7 @@ const CSS = `
 .ac-md h1,.ac-md h2,.ac-md h3{margin:12px 0 6px;font-weight:600;line-height:1.3}
 .ac-md h1{font-size:19px}.ac-md h2{font-size:17px}.ac-md h3{font-size:15px}
 .ac-md code{padding:2px 5px;border-radius:6px;background:rgba(255,255,255,.1);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
-.ac-md blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--acc,#ff2a1f);background:rgba(255,255,255,.04);border-radius:0 10px 10px 0;color:#e6c8c3}
+.ac-md blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--acc,#00b4ff);background:rgba(255,255,255,.04);border-radius:0 10px 10px 0;color:#e6c8c3}
 .ac-md table{width:100%;border-collapse:collapse;margin:8px 0;font-size:13px;display:block;overflow-x:auto}
 .ac-md th,.ac-md td{padding:6px 9px;border:1px solid rgba(255,255,255,.14);text-align:left}
 .ac-md th{background:rgba(255,255,255,.08)}
@@ -1016,7 +1016,7 @@ const CSS = `
 .ac-group{display:flex;flex-direction:column;gap:5px}
 .ac-group-label{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#a88782;padding:4px 4px 0}
 .ac-conv{display:flex;align-items:center;gap:4px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid transparent}
-.ac-conv.on{background:color-mix(in srgb,var(--acc,#ff2a1f) 18%,rgba(255,255,255,.05));border-color:color-mix(in srgb,var(--acc,#ff2a1f) 45%,transparent)}
+.ac-conv.on{background:color-mix(in srgb,var(--acc,#00b4ff) 18%,rgba(255,255,255,.05));border-color:color-mix(in srgb,var(--acc,#00b4ff) 45%,transparent)}
 .ac-conv-main{flex:1;min-width:0;padding:9px 10px;border:0;background:none;color:#fff4f1;text-align:left}
 .ac-conv-main b{display:block;font-size:13px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ac-conv-main small{display:block;font-size:11px;color:#cdaea9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:2px}
@@ -1026,7 +1026,7 @@ const CSS = `
 .ac-hit b{display:block;font-size:12px;color:#ff9a5a}.ac-hit small{display:block;font-size:12px;color:#e6d0cc;margin-top:2px}
 .ac-mem-add{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
 .ac-mem-add input{height:38px;padding:0 10px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#0c0405;color:#fff4f1;font-size:13px}
-.ac-mem-add button{height:38px;border:0;border-radius:10px;background:var(--acc,#ff2a1f);color:#fff;font:600 13px "Geist Variable",sans-serif}
+.ac-mem-add button{height:38px;border:0;border-radius:10px;background:var(--acc,#00b4ff);color:#fff;font:600 13px "Geist Variable",sans-serif}
 .ac-mem-add button:disabled{opacity:.45}
 .ac-mem-actions{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
 .ac-mem-actions button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:rgba(255,255,255,.04);color:#fff4f1;font-size:11px}

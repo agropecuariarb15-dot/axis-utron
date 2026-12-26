@@ -145,12 +145,60 @@ function firstFulfilled<T>(tasks: Promise<T>[]): Promise<T> {
   });
 }
 
+async function searchWithGeminiGrounding(query: string, apiKey: string): Promise<string> {
+  const r = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: `Busca en Google información real, actual y verificada en español sobre: ${query}. Lista datos reales concretos (nombres, direcciones, reseñas o fuentes si aplica).` }],
+          },
+        ],
+        tools: [{ google_search: {} }],
+      }),
+    },
+  );
+  if (!r.ok) throw new Error(`gemini-grounding ${r.status}`);
+  const d = (await r.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+      groundingMetadata?: { groundingChunks?: Array<{ web?: { title?: string; uri?: string } }> };
+    }>;
+  };
+  const cand = d.candidates?.[0];
+  const text = (cand?.content?.parts ?? []).map((p) => p.text ?? '').join('\n').trim();
+  if (!text) throw new Error('empty grounding');
+  const sources = (cand?.groundingMetadata?.groundingChunks ?? [])
+    .map((c) => c.web)
+    .filter((w): w is { title?: string; uri?: string } => Boolean(w?.uri))
+    .slice(0, 5)
+    .map((w, i) => `[${i + 1}] ${w.title || w.uri} (${w.uri})`)
+    .join('\n');
+  return (
+    `\n\n[RESULTADOS REALES DE GOOGLE SEARCH GROUNDING — query: "${query}"]\n` +
+    `${text.slice(0, 2200)}\n` +
+    (sources ? `Fuentes:\n${sources}\n` : '') +
+    `Responde directamente en español usando estos datos reales y cita las fuentes con [1], [2].`
+  );
+}
+
 /**
- * Races lightweight JSON search APIs in parallel (plus optional SearxNG) and returns
- * a compact cited context block with strict anti-hallucination rules.
+ * Races lightweight JSON search APIs in parallel (plus optional SearxNG) and prioritizes
+ * native Gemini `google_search` Grounding when a Google API key is configured.
  */
-export async function fastWebSearch(query: string, mode: SearchMode = getSearchMode()): Promise<string> {
+export async function fastWebSearch(query: string, mode: SearchMode = getSearchMode(), geminiKey?: string): Promise<string> {
   if (!isInternetEnabled() || !query.trim()) return '';
+  if (geminiKey?.trim()) {
+    try {
+      return await searchWithGeminiGrounding(query, geminiKey);
+    } catch {
+      /* fall back to parallel JSON search below */
+    }
+  }
   const limit = mode === 'speed' ? 2 : mode === 'quality' ? 5 : 3;
   try {
     const tasks: Promise<FastSearchHit[]>[] = [

@@ -6,6 +6,14 @@ export type Notes = { version: string; items: [title: string, text: string][] };
 
 export const NOTES: Notes[] = [
   {
+    version: '3.2.0',
+    items: [
+      ['Google Search Grounding real con Gemini', 'Cuando tienes tu llave gratuita de Google Gemini, fastSearch llama al endpoint nativo generateContent con tools: google_search para traer restaurantes, direcciones y datos reales verificados con fuentes [1] [2].'],
+      ['Tema Azul Eléctrico global (#00b4ff)', 'Cambiado el acento principal de rojo a azul eléctrico en el orbe neuronal 3D, botones, tema por defecto y Chat Pro.'],
+      ['IA y llaves en español', 'Traducido el texto principal de la pantalla de proveedores de IA al español.'],
+    ],
+  },
+  {
     version: '3.1.0',
     items: [
       ['Motor de búsqueda estilo Vane', 'Soporte para SearxNG JSON opcional, 3 modos de búsqueda (Rápido, Balanceado y Profundo), búsqueda por dominio, citas numeradas [1] [2] y reglas estrictas anti-alucinación.'],

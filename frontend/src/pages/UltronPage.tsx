@@ -80,7 +80,7 @@ type Look = 'orb' | 'humanoid';
 type Line = { role: 'user' | 'ultron' | 'system'; text: string; meta?: string };
 
 const ACCENTS = {
-  ultron: { label: 'AXIS rojo', c: '#ff2a1f' },
+  ultron: { label: 'AXIS azul eléctrico', c: '#00b4ff' },
   neon: { label: 'Azul neón', c: '#2f9bff' },
   arc: { label: 'Cian arco', c: '#3ee6ff' },
   crimson: { label: 'Carmesí', c: '#ff4d5e' },
@@ -1411,7 +1411,7 @@ export function UltronPage() {
               getTelemetry(),
               getMemoryMarkdown().catch(() => null),
               searchAllMemory(text, 6).catch(() => []),
-              searchQuery ? fastWebSearch(searchQuery) : Promise.resolve(''),
+              searchQuery ? fastWebSearch(searchQuery, undefined, loadLink().google) : Promise.resolve(''),
             ])
           : [null, null, [], ''];
       const sysCtx = sysTel ? systemContextNote(sysTel) : '';
